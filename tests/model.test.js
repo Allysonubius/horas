@@ -69,3 +69,15 @@ test('feriados automáticos por empresa', () => {
   const semFeriados = M.novaEmpresa({ nome: 'C', feriadosNacionais: false, pontosFacultativos: true });
   assert.deepEqual(M.configDoMes(semFeriados, 2026, 11).feriados, {});
 });
+
+test('horas extras: mantém períodos válidos e descarta o resto', () => {
+  const muitos = Array.from({ length: 15 }, () => ({ inicio: '18:00', fim: '19:00' }));
+  const e = M.novaEmpresa({ dias: {
+    '2026-11-02': { extras: [{ inicio: '18:00', fim: '19:00', x: 1 }, { inicio: '25:00' }, {}, null, { inicio: '20:00' }] },
+    '2026-11-03': { extras: 'x' },
+    '2026-11-04': { extras: muitos },
+  } });
+  assert.deepEqual(e.dias['2026-11-02'], { extras: [{ inicio: '18:00', fim: '19:00' }, { inicio: '20:00' }] });
+  assert.equal(e.dias['2026-11-03'], undefined);
+  assert.equal(e.dias['2026-11-04'].extras.length, M.MAX_EXTRAS);
+});

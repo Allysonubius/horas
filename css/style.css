@@ -72,7 +72,7 @@ button {
 }
 button:hover { border-color: var(--accent); }
 
-main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+main { max-width: 1240px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 
@@ -242,5 +242,26 @@ tr.msg.info td { color: var(--muted); }
 /* Horário previsto abaixo de um campo ainda não preenchido */
 .prev { display: block; margin-top: 3px; font-size: 0.8rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
 .prev:empty { display: none; }
+
+/* Horas extras */
+.extra-btn { padding: 3px 9px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.extra-btn.tem { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+tr.extras td { white-space: normal; padding: 4px 12px 10px; }
+.extras-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.extra-item { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+.extra-item button { padding: 2px 8px; }
+
+/* Atualizações e releases */
+.settings select { max-width: 100%; }
+.update-now { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 12px; font-size: 0.9rem; }
+#upStatus { color: var(--muted); }
+#releases summary { cursor: pointer; font-size: 0.9rem; }
+.release { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+.release:last-child { border-bottom: 0; }
+.release h3 { font-size: 0.95rem; margin: 0 0 4px; }
+.release h4 { font-size: 0.85rem; margin: 8px 0 2px; color: var(--muted); }
+.release ul { margin: 0; padding-left: 18px; }
+.release p { margin: 4px 0; }
+.release button { margin-top: 8px; padding: 3px 10px; font-size: 0.85rem; }
 
 [hidden] { display: none !important; }

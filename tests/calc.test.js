@@ -197,3 +197,45 @@ test('previsão do dia: horas trabalhadas até agora', () => {
   assert.equal(H.dayForecast(full('08:00', '12:00', '13:00', '17:00'), S, 23 * 60).ateAgora, 480);
   assert.equal(H.dayForecast({ entrada: '08:00' }, S).ateAgora, null);
 });
+
+const comExtras = (rec, ...periodos) => ({ ...rec, extras: periodos.map(([inicio, fim]) => ({ inicio, fim })) });
+const DIA_8H = full('08:00', '12:00', '13:00', '17:00');
+
+test('horas extras: vários períodos somam ao total do dia', () => {
+  const ev = H.evaluateDay(comExtras(DIA_8H, ['06:30', '07:30'], ['18:00', '19:15']), S);
+  assert.deepEqual([ev.regular, ev.extra, ev.minutes, ev.complete], [480, 135, 615, true]);
+  // encostar na jornada não é coincidir; almoço trabalhado e virada da meia-noite são aceitos
+  assert.equal(H.evaluateDay(comExtras(DIA_8H, ['17:00', '18:00']), S).extra, 60);
+  assert.equal(H.evaluateDay(comExtras(DIA_8H, ['12:00', '12:30']), S).extra, 30);
+  assert.equal(H.evaluateDay(comExtras(DIA_8H, ['22:00', '01:00']), S).extra, 180);
+});
+
+test('horas extras: período inválido não é somado e não invalida o dia', () => {
+  const casos = [['16:00', '18:00'], ['18:00', '18:00'], ['19:00', '18:00'], ['', '18:00'], ['07:00', '20:00']];
+  for (const c of casos) {
+    const ev = H.evaluateDay(comExtras(DIA_8H, c), S);
+    assert.deepEqual([ev.extra, ev.minutes, ev.extraErrors.length, ev.errors.length], [0, 480, 1, 0], c.join('-'));
+  }
+  const dobro = H.evaluateDay(comExtras(DIA_8H, ['18:00', '20:00'], ['19:00', '21:00']), S);
+  assert.deepEqual([dobro.extra, dobro.extraErrors.length], [120, 1]);
+  const aberto = H.evaluateDay(comExtras(DIA_8H, ['18:00', '']), S);
+  assert.deepEqual([aberto.extra, aberto.extraPending, aberto.extraErrors.length], [0, true, 0]);
+  // jornada em andamento: a extra não pode passar por cima da entrada
+  assert.equal(H.evaluateDay(comExtras({ entrada: '08:00' }, ['07:00', '09:00']), S).extraErrors.length, 1);
+  assert.equal(H.evaluateDay(comExtras({ entrada: '08:00' }, ['07:00', '08:00']), S).extra, 60);
+});
+
+test('horas extras no mês: saldo, folga, fim de semana e projeção', () => {
+  const sum = H.summarizeMonth(2026, 11, {
+    '2026-11-02': comExtras(DIA_8H, ['18:00', '19:00']), // +1h
+    '2026-11-03': comExtras({ tipo: 'folga' }, ['09:00', '11:00']), // folga: +2h
+    '2026-11-07': comExtras({}, ['09:00', '12:00']), // sábado: +3h
+    '2026-11-09': comExtras({ entrada: '08:00', saidaAlmoco: '12:00' }, ['06:00', '07:00']), // em andamento: +1h
+  }, S, '2026-11-09');
+  assert.equal(sum.extraTotal, 7 * 60);
+  assert.equal(sum.balance, 7 * 60);
+  assert.equal(sum.worked, 480 + 240 + 7 * 60);
+  // 16 dias úteis de 09 a 30; as 4h já trabalhadas hoje não contam em dobro, as extras somam
+  assert.equal(sum.remainingWorkdays, 16);
+  assert.equal(sum.projected, 480 + 7 * 60 + 16 * 480);
+});

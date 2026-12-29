@@ -10,7 +10,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '2.4.0';
+  const VERSION = '2.5.0';
 
   const DEFAULT_SETTINGS = Object.freeze({
     metaMensal: 152 * 60, // 152:00
@@ -23,6 +23,9 @@
     FOLGA: 'folga', // feriado/folga: não soma horas e não é dia de trabalho
     ABONO: 'abono', // atestado/abono: credita a jornada diária
   });
+
+  const DIA = 24 * 60;
+  const MAX_EXTRA = 12 * 60; // período maior que isso indica erro de digitação
 
   /** "08:30" -> 510. Retorna null para vazio ou inválido. */
   function parseTime(text) {
@@ -128,12 +131,86 @@
   }
 
   /**
-   * Avalia o registro de um dia.
-   * rec: { entrada, saidaAlmoco, retornoAlmoco, saida, tipo }
-   * Retorna { minutes, lunch, complete, empty, errors[] } — `lunch` é a duração do almoço registrado.
-   * - Almoço é opcional, mas saída e retorno do almoço precisam ser informados juntos.
+   * Avalia o registro de um dia, somando a jornada normal e as horas extras.
+   * rec: { entrada, saidaAlmoco, retornoAlmoco, saida, tipo, extras: [{ inicio, fim }] }
+   * Retorna { minutes, regular, extra, lunch, complete, empty, errors[], extraErrors[], extraPending }.
+   * - `minutes` = `regular` + `extra`; `complete`, `empty` e `errors` tratam só da jornada normal.
+   * - Um período extra inválido não é somado, mas não invalida o resto do dia.
    */
   function evaluateDay(rec, settings) {
+    const normal = evaluateRegular(rec, settings);
+    const ex = evaluateExtras(rec, normal.errors.length === 0);
+    return {
+      ...normal,
+      minutes: normal.minutes + ex.minutes,
+      regular: normal.minutes,
+      extra: ex.minutes,
+      extraErrors: ex.errors,
+      extraPending: ex.pending,
+    };
+  }
+
+  /**
+   * Horas extras do dia. Um fim menor que o início significa que o período terminou no dia seguinte.
+   * Períodos que coincidem com a jornada normal ou entre si são recusados, para não contar em dobro.
+   * O horário de almoço não faz parte da jornada, então pode ser registrado como extra.
+   */
+  function evaluateExtras(rec, regularValido) {
+    const r = rec || {};
+    const lista = Array.isArray(r.extras) ? r.extras : [];
+    const ocupado = [];
+    if (regularValido && (r.tipo || TIPOS.TRABALHO) === TIPOS.TRABALHO) {
+      const e = parseTime(r.entrada);
+      const sa = parseTime(r.saidaAlmoco);
+      const ra = parseTime(r.retornoAlmoco);
+      const sd = parseTime(r.saida);
+      // Sem o horário final, só o instante de início é conhecido.
+      const bloco = (ini, fim) => { if (ini !== null) ocupado.push([ini, fim !== null ? fim : ini + 1]); };
+      if (sa !== null) {
+        bloco(e, sa);
+        bloco(ra, sd);
+      } else {
+        bloco(e, sd);
+      }
+    }
+
+    const aceitos = [];
+    const errors = [];
+    let minutes = 0;
+    let pending = false;
+    const coincide = (blocos, ini, fim) => blocos.some(([a, b]) => ini < b && a < fim);
+    for (const item of lista) {
+      const ini = parseTime(item && item.inicio);
+      let fim = parseTime(item && item.fim);
+      if (ini === null && fim === null) continue;
+      if (ini === null) {
+        errors.push('Hora extra até ' + item.fim + ': informe o início.');
+        continue;
+      }
+      if (fim === null) {
+        pending = true;
+        continue;
+      }
+      const nome = 'Hora extra ' + item.inicio + ' às ' + item.fim + ': ';
+      if (fim < ini) fim += DIA;
+      if (fim === ini) errors.push(nome + 'início e fim são iguais.');
+      else if (fim - ini > MAX_EXTRA) errors.push(nome + 'período de mais de 12 horas, confira os horários.');
+      else if (coincide(ocupado, ini, fim)) errors.push(nome + 'coincide com a jornada normal do dia.');
+      else if (coincide(aceitos, ini, fim)) errors.push(nome + 'coincide com outra hora extra.');
+      else {
+        aceitos.push([ini, fim]);
+        minutes += fim - ini;
+      }
+    }
+    return { minutes, errors, pending };
+  }
+
+  /**
+   * Jornada normal do dia: { minutes, lunch, complete, empty, errors[] }.
+   * - `lunch` é a duração do almoço registrado.
+   * - Almoço é opcional, mas saída e retorno do almoço precisam ser informados juntos.
+   */
+  function evaluateRegular(rec, settings) {
     const s = settings || DEFAULT_SETTINGS;
     const r = rec || {};
     const tipo = r.tipo || TIPOS.TRABALHO;
@@ -208,6 +285,7 @@
     let remainingWorkdays = 0;
     let invalidDays = 0;
     let lunchTotal = 0;
+    let extraTotal = 0;
     const perDay = [];
 
     for (let d = 1; d <= daysInMonth(year, month); d++) {
@@ -221,14 +299,17 @@
       const expected = livre || tipo === TIPOS.FOLGA ? 0 : s.jornadaDiaria;
       let dayBalance = null;
 
-      if (ev.errors.length) invalidDays++;
+      if (ev.errors.length || ev.extraErrors.length) invalidDays++;
       worked += ev.minutes;
       lunchTotal += ev.lunch;
+      extraTotal += ev.extra;
       if (ev.complete && tipo !== TIPOS.FOLGA) {
         dayBalance = ev.minutes - expected;
-        balance += dayBalance;
         daysDone++;
+      } else if (ev.extra) {
+        dayBalance = ev.extra; // dia sem jornada concluída: a hora extra já entra no saldo
       }
+      if (dayBalance !== null) balance += dayBalance;
       const pending = !ev.complete && !livre && tipo === TIPOS.TRABALHO;
       if (pending && (!todayISO || iso >= todayISO)) remainingWorkdays++;
 
@@ -239,7 +320,7 @@
     const projected = worked + remainingWorkdays * s.jornadaDiaria;
     // Horas da jornada do dia em andamento já contadas em `worked` não entram duas vezes na projeção.
     const inProgress = perDay.filter((p) => !p.complete && !p.empty && !p.livre && p.tipo === TIPOS.TRABALHO
-      && (!todayISO || p.iso >= todayISO)).reduce((acc, p) => acc + p.minutes, 0);
+      && (!todayISO || p.iso >= todayISO)).reduce((acc, p) => acc + p.regular, 0);
 
     return {
       worked,
@@ -251,6 +332,7 @@
       remainingWorkdays,
       invalidDays,
       lunchTotal,
+      extraTotal,
       // média de horas por dia útil restante para fechar a meta (null se não há dias restantes)
       // (inclui o que já foi trabalhado hoje, para valer como total do dia em andamento)
       requiredPerDay: remainingWorkdays > 0 ? Math.ceil((missing + inProgress) / remainingWorkdays) : null,

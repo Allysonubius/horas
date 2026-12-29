@@ -4,10 +4,11 @@
  * Os registros ficam cifrados em <dados do usuário>/dados.json, fora da pasta do programa e do
  * repositório. A chave só existe em memória enquanto o aplicativo está desbloqueado.
  */
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const cofre = require('./cofre.js');
+const atualizacoes = require('./atualizacoes.js');
 
 const ROOT = path.join(__dirname, '..');
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -15,6 +16,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 // HORAS_DATA_DIR permite usar outra pasta de dados (testes ou perfil separado).
 if (process.env.HORAS_DATA_DIR) app.setPath('userData', path.resolve(process.env.HORAS_DATA_DIR));
 
+const prefsFile = () => path.join(app.getPath('userData'), 'preferencias.json');
 const dataFile = () => path.join(app.getPath('userData'), 'dados.json');
 
 let envelope = null; // conteúdo cifrado, como está em disco
@@ -24,6 +26,8 @@ let falhas = 0;
 let fila = Promise.resolve();
 let atualizacao = { estado: 'inativo' };
 let atualizador = null;
+let preferencias = atualizacoes.PADRAO;
+let relogioAtualizacao = null;
 let bandeja = null;
 
 /** Lê o arquivo de dados (ou a cópia de segurança, se o principal estiver corrompido). */
@@ -157,6 +161,40 @@ function registrarIpc() {
   });
 
   responder('atualizacao:atual', async () => atualizacao);
+  responder('atualizacao:verificar', async () => {
+    if (!atualizador) throw new Error('A atualização só funciona no aplicativo instalado.');
+    await verificarAtualizacao();
+    return {};
+  });
+  responder('atualizacao:baixar', async () => {
+    if (!atualizador || atualizacao.estado !== 'disponivel') throw new Error('Nenhuma atualização disponível.');
+    baixarAtualizacao();
+    return {};
+  });
+  responder('preferencias:ler', async () => ({ preferencias }));
+  responder('preferencias:salvar', async (novas) => {
+    const limpas = atualizacoes.normalizar(novas);
+    await fs.promises.writeFile(prefsFile(), JSON.stringify(limpas, null, 2), 'utf8');
+    preferencias = limpas;
+    aplicarPreferencias();
+    return { preferencias };
+  });
+  responder('releases:listar', async () => {
+    let resposta;
+    try {
+      resposta = await net.fetch(atualizacoes.API_RELEASES, {
+        headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000),
+      });
+    } catch (err) {
+      throw new Error('Não foi possível consultar as releases. Verifique a conexão com a internet.');
+    }
+    if (!resposta.ok) throw new Error('O GitHub não respondeu à consulta (código ' + resposta.status + '). Tente mais tarde.');
+    return { releases: atualizacoes.listarReleases(await resposta.json()) };
+  });
+  responder('releases:abrir', async (tag) => {
+    await shell.openExternal(atualizacoes.urlRelease(tag));
+    return {};
+  });
   responder('atualizacao:instalar', async () => {
     if (!atualizador || atualizacao.estado !== 'pronta') throw new Error('Nenhuma atualização pronta.');
     await fila.catch(() => {});
@@ -172,13 +210,42 @@ function registrarIpc() {
 }
 
 /**
- * Atualização automática: ao abrir, consulta a release mais recente do repositório no GitHub,
- * baixa em segundo plano e instala ao fechar o aplicativo (ou quando a pessoa pedir).
- * Só funciona no aplicativo instalado. Sem internet, a verificação falha em silêncio.
+ * Atualização: consulta a release mais recente do repositório no GitHub. Por padrão, verifica ao
+ * abrir, baixa em segundo plano e instala ao fechar o aplicativo (ou quando a pessoa pedir); as
+ * preferências mudam quando verificar e se o download depende de um pedido.
+ * Só funciona no aplicativo instalado. Sem internet, a verificação não impede o uso.
  */
 function avisarAtualizacao(info) {
-  atualizacao = info;
-  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('atualizacao:estado', info);
+  atualizacao = { verificadoEm: atualizacao.verificadoEm, ...info };
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('atualizacao:estado', atualizacao);
+}
+
+function carregarPreferencias() {
+  try {
+    preferencias = atualizacoes.normalizar(JSON.parse(fs.readFileSync(prefsFile(), 'utf8')));
+  } catch (err) {
+    preferencias = atualizacoes.PADRAO; // primeira execução ou arquivo inválido
+  }
+}
+
+async function verificarAtualizacao() {
+  if (!atualizador || ['verificando', 'baixando', 'pronta'].includes(atualizacao.estado)) return;
+  await atualizador.checkForUpdates().catch(() => {}); // o evento 'error' já avisa a interface
+}
+
+function baixarAtualizacao() {
+  avisarAtualizacao({ estado: 'baixando', versao: atualizacao.versao });
+  atualizador.downloadUpdate().catch(() => {});
+}
+
+function aplicarPreferencias() {
+  if (!atualizador) return;
+  atualizador.autoDownload = preferencias.automatico;
+  clearInterval(relogioAtualizacao);
+  if (preferencias.verificar === 'periodico') {
+    relogioAtualizacao = setInterval(verificarAtualizacao, atualizacoes.INTERVALO_MS);
+  }
+  if (preferencias.automatico && atualizacao.estado === 'disponivel') baixarAtualizacao();
 }
 
 function iniciarAtualizacao() {
@@ -189,13 +256,14 @@ function iniciarAtualizacao() {
     console.error('Atualizador indisponível: ' + err.message);
     return;
   }
-  atualizador.autoDownload = true;
   atualizador.autoInstallOnAppQuit = true;
   atualizador.allowPrerelease = false;
   atualizador.allowDowngrade = false;
   atualizador.on('checking-for-update', () => avisarAtualizacao({ estado: 'verificando' }));
-  atualizador.on('update-not-available', () => avisarAtualizacao({ estado: 'atualizado' }));
-  atualizador.on('update-available', (info) => avisarAtualizacao({ estado: 'baixando', versao: info.version }));
+  atualizador.on('update-not-available', () => avisarAtualizacao({ estado: 'atualizado', verificadoEm: Date.now() }));
+  atualizador.on('update-available', (info) => avisarAtualizacao({
+    estado: atualizador.autoDownload ? 'baixando' : 'disponivel', versao: info.version, verificadoEm: Date.now(),
+  }));
   atualizador.on('download-progress', (p) => {
     avisarAtualizacao({ estado: 'baixando', versao: atualizacao.versao, progresso: Math.round(p.percent) });
   });
@@ -204,7 +272,8 @@ function iniciarAtualizacao() {
     console.error('Atualização: ' + (err && err.message));
     if (atualizacao.estado !== 'pronta') avisarAtualizacao({ estado: 'erro' });
   });
-  atualizador.checkForUpdates().catch(() => {});
+  aplicarPreferencias();
+  if (preferencias.verificar !== 'manual') verificarAtualizacao();
 }
 
 /** Descarta a chave da memória e volta à tela de senha. */
@@ -282,6 +351,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    carregarPreferencias();
     criarJanela();
     criarBandeja();
     iniciarAtualizacao();

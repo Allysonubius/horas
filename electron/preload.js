@@ -19,11 +19,19 @@ contextBridge.exposeInMainWorld('horasDesktop', {
   salvar: (json) => ipcRenderer.invoke('dados:salvar', json),
   /** Descarta a chave da memória e volta à tela de senha. */
   bloquear: () => ipcRenderer.invoke('cofre:bloquear'),
-  /** Situação da atualização automática: { estado, versao, progresso }. */
+  /** Situação da atualização: { estado, versao, progresso, verificadoEm }. */
   atualizacao: () => ipcRenderer.invoke('atualizacao:atual'),
   aoAtualizar: (callback) => {
     ipcRenderer.on('atualizacao:estado', (_event, info) => callback(info));
   },
   /** Fecha o aplicativo e instala a versão já baixada. */
   instalarAtualizacao: () => ipcRenderer.invoke('atualizacao:instalar'),
+  verificarAtualizacao: () => ipcRenderer.invoke('atualizacao:verificar'),
+  baixarAtualizacao: () => ipcRenderer.invoke('atualizacao:baixar'),
+  /** Preferências de atualização. Respondem { preferencias: { verificar, automatico } }. */
+  preferencias: () => ipcRenderer.invoke('preferencias:ler'),
+  salvarPreferencias: (p) => ipcRenderer.invoke('preferencias:salvar', p),
+  /** Histórico de versões publicado no GitHub. Responde { releases: [{ tag, versao, data, notas }] }. */
+  releases: () => ipcRenderer.invoke('releases:listar'),
+  abrirRelease: (tag) => ipcRenderer.invoke('releases:abrir', tag),
 });

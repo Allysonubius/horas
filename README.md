@@ -2,7 +2,7 @@
 
 Aplicativo desktop para registrar as horas trabalhadas, acompanhar a meta mensal de cada empresa e saber, enquanto o dia é preenchido, a que horas é possível sair mais cedo ou é preciso sair mais tarde.
 
-- Funciona offline: não há servidor, conta ou envio de dados. A única conexão é a consulta de novas versões no GitHub ao abrir.
+- Funciona offline: não há servidor, conta ou envio de dados. A única conexão é com o GitHub, para consultar novas versões e o histórico de releases.
 - Os registros ficam somente no computador de quem usa, cifrados com uma senha definida na primeira abertura.
 - Várias empresas, cada uma com sua meta e jornada — útil ao trocar de trabalho ou ter mais de um.
 
@@ -17,6 +17,8 @@ O instalador não é assinado digitalmente, então o Windows SmartScreen pode ex
 ### Atualizações
 
 A instalação manual só é necessária uma vez. A cada abertura, o aplicativo consulta a release mais recente deste repositório, baixa a nova versão em segundo plano e a instala ao ser fechado. Um aviso com o botão "Reiniciar e atualizar" permite aplicar na hora. Sem internet, a verificação é ignorada e o aplicativo abre normalmente.
+
+Em "Atualizações e releases", no fim da tela, dá para mudar esse comportamento: verificar também a cada 4 horas ou somente a pedido, e apenas ser avisado em vez de baixar e instalar. A mesma seção mostra o histórico de versões.
 
 Na primeira abertura:
 
@@ -33,6 +35,7 @@ Na primeira abertura:
 - **Registro diário**: entrada, saída para o almoço, retorno e saída. O almoço é opcional.
 - **Almoço**: a duração registrada aparece em cada dia e somada no mês, e não conta como hora trabalhada. Durante o almoço, o painel "Hoje" mostra o retorno previsto.
 - **Resumo do mês**: trabalhado, quanto falta para a meta, saldo (banco) frente à jornada diária e projeção de fechamento.
+- **Horas extras**: o botão "+ Extra" de cada dia abre campos de início e fim, com quantos períodos forem necessários (até 10). Vale para qualquer dia, inclusive folga, feriado e fim de semana.
 - **Previsão do dia**: ao digitar a entrada, cada campo ainda vazio mostra o horário previsto (saída para o almoço, retorno e saída) para fechar a jornada, e a previsão se ajusta a cada horário informado. O painel "Hoje" mostra também as horas trabalhadas até agora e como o mês fica se o dia fechar como previsto.
 - **Painel "Hoje"**: com a entrada preenchida, mostra a saída para cumprir a jornada e a saída ajustada pelo saldo acumulado — mais cedo se o saldo é positivo, mais tarde se é negativo. Enquanto o retorno do almoço não é informado, considera o almoço padrão.
 - **Feriados**: os feriados nacionais do Brasil são identificados automaticamente, inclusive os móveis (Sexta-feira Santa), e não contam como dia útil na meta. Carnaval e Corpus Christi (pontos facultativos) podem ser incluídos por empresa.
@@ -64,7 +67,8 @@ Este repositório contém apenas código: nenhum registro de horas faz parte del
 | Item | Regra |
 | --- | --- |
 | Almoço | `retorno − saída almoço` |
-| Total do dia | `(saída − entrada) − almoço` |
+| Horas extras | soma dos períodos (fim menor que o início = terminou no dia seguinte) |
+| Total do dia | `(saída − entrada) − almoço + horas extras` |
 | Saldo do dia | total − jornada diária (em fins de semana e feriados, tudo conta como extra) |
 | Faltam | meta do mês − trabalhado |
 | Dias úteis restantes | dias de segunda a sexta que não são feriado, de hoje em diante, ainda não concluídos e não marcados como folga/abono |
@@ -98,6 +102,7 @@ Estrutura:
 - [js/model.js](js/model.js): modelo de dados (empresas, metas, migração de formatos antigos).
 - [js/app.js](js/app.js): interface.
 - [electron/cofre.js](electron/cofre.js): criptografia do arquivo de dados, senha e código de recuperação.
+- [electron/atualizacoes.js](electron/atualizacoes.js): preferências de atualização e leitura das releases.
 - [electron/main.js](electron/main.js) e [electron/preload.js](electron/preload.js): janela, bloqueio e gravação do arquivo de dados.
 
 A variável de ambiente `HORAS_DATA_DIR` aponta o aplicativo para outra pasta de dados, o que é útil em testes.

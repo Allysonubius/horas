@@ -3,6 +3,15 @@
 Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.5.0] - 2026-12-29
+
+### Adicionado
+
+- Horas extras: cada dia aceita até 10 períodos de início e fim, na nova coluna "Extras". Elas somam ao total do dia, à meta e ao saldo, e aparecem separadas no resumo do mês, na visão geral das empresas e no CSV.
+- Hora extra pode terminar no dia seguinte (por exemplo, 22:00 às 01:00).
+- Aviso quando um período extra coincide com a jornada normal ou com outro período, para não contar em dobro.
+- Seção "Atualizações e releases": escolha de quando verificar novas versões (ao abrir, também a cada 4 horas, ou somente a pedido), opção de só avisar em vez de baixar e instalar, botão "Verificar agora" e histórico de versões com as notas de cada release.
+
 ## [2.4.0] - 2026-11-13
 
 ### Adicionado

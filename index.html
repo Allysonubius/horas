@@ -103,6 +103,7 @@
             <th>Retorno</th>
             <th>Saída</th>
             <th>Almoço</th>
+            <th>Extras</th>
             <th>Total</th>
             <th>Saldo</th>
             <th>Observação</th>
@@ -119,6 +120,7 @@
             <th>Empresa</th>
             <th>Meta do mês</th>
             <th>Trabalhado</th>
+            <th>Extras</th>
             <th>Faltam</th>
             <th>Saldo</th>
             <th></th>
@@ -164,6 +166,37 @@
         <input id="importFile" type="file" accept="application/json,.json" hidden>
       </div>
       <p class="hint" id="storageHint"></p>
+    </section>
+
+    <section class="settings" id="updatePanel" hidden>
+      <h2>Atualizações e releases</h2>
+      <p class="update-now">
+        <span>Versão instalada: <b id="upVersao"></b></span>
+        <span id="upStatus" role="status"></span>
+      </p>
+      <div class="settings-grid">
+        <label>Verificar atualizações
+          <select id="upVerificar">
+            <option value="abrir">Ao abrir o aplicativo</option>
+            <option value="periodico">Ao abrir e a cada 4 horas</option>
+            <option value="manual">Somente quando eu pedir</option>
+          </select>
+        </label>
+      </div>
+      <div class="checks">
+        <label class="check"><input id="upAutomatico" type="checkbox"> Baixar e instalar novas versões automaticamente</label>
+      </div>
+      <p class="hint">Desmarcado, o aplicativo só avisa que há uma versão nova e espera você mandar baixar.</p>
+      <p class="erro" id="upErro" role="alert"></p>
+      <div class="actions">
+        <button id="upVerificarBtn" type="button">Verificar agora</button>
+        <button id="upBaixarBtn" type="button" class="primary" hidden></button>
+        <button id="upInstalarBtn" type="button" class="primary" hidden>Reiniciar e atualizar</button>
+      </div>
+      <details id="releases">
+        <summary>Histórico de versões</summary>
+        <div id="releasesBody"></div>
+      </details>
     </section>
   </main>
 
