@@ -3,6 +3,20 @@
 Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.6.0] - 2026-12-29
+
+### Adicionado
+
+- Várias entradas e saídas no mesmo dia: o botão da coluna "Lançamentos" abre uma janela para registrar até 20 entradas e saídas, com o total, as pausas e a saída prevista calculados enquanto se digita.
+- Opção "Estou em pausa, ainda volto neste dia", para o dia não ser dado como encerrado entre uma saída e a próxima entrada.
+- O CSV inclui a lista de lançamentos de cada dia.
+
+### Alterado
+
+- As horas extras passam a ser registradas na mesma janela, marcando o lançamento como "Hora extra". Os registros já feitos são mantidos.
+- A coluna "Almoço" passa a se chamar "Pausas" e soma todos os intervalos do dia.
+- A janela do aplicativo abre um pouco mais larga.
+
 ## [2.5.0] - 2026-12-29
 
 ### Adicionado

@@ -98,11 +98,12 @@
           <tr>
             <th>Dia</th>
             <th>Tipo</th>
+            <th>Lançamentos</th>
             <th>Entrada</th>
             <th>Saída almoço</th>
             <th>Retorno</th>
             <th>Saída</th>
-            <th>Almoço</th>
+            <th>Pausas</th>
             <th>Extras</th>
             <th>Total</th>
             <th>Saldo</th>
@@ -220,6 +221,25 @@
         <button id="novaOutra" type="button">Salvar e adicionar outra</button>
         <button id="novaCancelar" type="button">Cancelar</button>
         <button id="novaImportar" type="button">Importar backup</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="lancDialog" class="largo" aria-labelledby="lancTitulo">
+    <form id="lancForm" method="dialog">
+      <h2 id="lancTitulo"></h2>
+      <p class="hint" id="lancIntro"></p>
+      <div id="lancLista" class="lanc-lista"></div>
+      <div class="actions">
+        <button id="lancMaisNormal" type="button">+ Entrada e saída</button>
+        <button id="lancMaisExtra" type="button">+ Hora extra</button>
+      </div>
+      <label class="check" id="lancPausaWrap"><input id="lancPausa" type="checkbox"> Estou em pausa, ainda volto neste dia</label>
+      <p class="lanc-resumo" id="lancResumo" role="status"></p>
+      <p class="erro" id="lancErro" role="alert"></p>
+      <div class="actions">
+        <button type="submit" class="primary">Salvar lançamentos</button>
+        <button id="lancCancelar" type="button">Cancelar</button>
       </div>
     </form>
   </dialog>

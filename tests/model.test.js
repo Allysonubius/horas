@@ -71,7 +71,7 @@ test('feriados automáticos por empresa', () => {
 });
 
 test('horas extras: mantém períodos válidos e descarta o resto', () => {
-  const muitos = Array.from({ length: 15 }, () => ({ inicio: '18:00', fim: '19:00' }));
+  const muitos = Array.from({ length: 25 }, () => ({ inicio: '18:00', fim: '19:00' }));
   const e = M.novaEmpresa({ dias: {
     '2026-11-02': { extras: [{ inicio: '18:00', fim: '19:00', x: 1 }, { inicio: '25:00' }, {}, null, { inicio: '20:00' }] },
     '2026-11-03': { extras: 'x' },
@@ -79,5 +79,34 @@ test('horas extras: mantém períodos válidos e descarta o resto', () => {
   } });
   assert.deepEqual(e.dias['2026-11-02'], { extras: [{ inicio: '18:00', fim: '19:00' }, { inicio: '20:00' }] });
   assert.equal(e.dias['2026-11-03'], undefined);
-  assert.equal(e.dias['2026-11-04'].extras.length, M.MAX_EXTRAS);
+  assert.equal(e.dias['2026-11-04'].extras.length, M.MAX_PERIODOS);
+});
+
+test('lançamentos: até dois cabem nos campos simples, acima disso viram períodos', () => {
+  const p = (inicio, fim) => ({ inicio, fim });
+  const aplicar = (normais, emPausa = false, rec = { obs: 'x' }) => M.aplicarLancamentos(rec, { normais, extras: [], emPausa });
+  assert.deepEqual(aplicar([]), { obs: 'x' });
+  assert.deepEqual(aplicar([p('08:00', '12:00')]), { obs: 'x', entrada: '08:00', saida: '12:00' });
+  assert.deepEqual(aplicar([p('08:00', '12:00')], true), { obs: 'x', entrada: '08:00', saidaAlmoco: '12:00' });
+  assert.deepEqual(aplicar([p('13:00', '17:00'), p('08:00', '12:00')]),
+    { obs: 'x', entrada: '08:00', saidaAlmoco: '12:00', retornoAlmoco: '13:00', saida: '17:00' });
+  const tres = [p('08:00', '10:00'), p('10:30', '12:00'), p('13:00', '17:00')];
+  assert.deepEqual(aplicar(tres), { obs: 'x', periodos: tres });
+  assert.equal(aplicar(tres.slice(0, 2), true).emPausa, true);
+  // voltar de vários para dois limpa o formato de períodos
+  assert.deepEqual(Object.keys(aplicar(tres.slice(0, 2), false, { periodos: tres, emPausa: true })).sort(),
+    ['entrada', 'retornoAlmoco', 'saida', 'saidaAlmoco']);
+});
+
+test('lançamentos: ler e gravar de novo não altera o registro', () => {
+  const casos = [
+    { entrada: '08:00' }, { entrada: '08:00', saida: '12:00' }, { entrada: '08:00', saidaAlmoco: '12:00' },
+    { entrada: '08:00', saidaAlmoco: '12:00', retornoAlmoco: '13:00' },
+    { entrada: '08:00', saidaAlmoco: '12:00', retornoAlmoco: '13:00', saida: '17:00', tipo: 'abono', extras: [{ inicio: '18:00', fim: '19:00' }] },
+    { periodos: [{ inicio: '08:00', fim: '09:00' }, { inicio: '10:00', fim: '11:00' }], emPausa: true },
+  ];
+  for (const rec of casos) {
+    assert.deepEqual(M.aplicarLancamentos(rec, M.lancamentosDe(rec)), rec);
+    assert.deepEqual(M.novaEmpresa({ dias: { '2026-11-03': rec } }).dias['2026-11-03'], rec);
+  }
 });

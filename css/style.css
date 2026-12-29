@@ -243,13 +243,18 @@ tr.msg.info td { color: var(--muted); }
 .prev { display: block; margin-top: 3px; font-size: 0.8rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
 .prev:empty { display: none; }
 
-/* Horas extras */
-.extra-btn { padding: 3px 9px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.extra-btn.tem { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-tr.extras td { white-space: normal; padding: 4px 12px 10px; }
-.extras-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.extra-item { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
-.extra-item button { padding: 2px 8px; }
+/* Lançamentos do dia */
+.lanc-btn { padding: 3px 9px; font-size: 0.85rem; }
+.lanc-btn.tem { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+tr.multi input[type="time"] { cursor: pointer; }
+tr.multi td.meio input { visibility: hidden; }
+dialog.largo { width: min(620px, calc(100vw - 32px)); }
+.lanc-lista { display: grid; gap: 8px; max-height: 45vh; overflow-y: auto; padding: 2px; }
+.lanc-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9rem; }
+.lanc-item .dur { min-width: 3.2em; font-variant-numeric: tabular-nums; color: var(--muted); }
+.lanc-item button { padding: 3px 9px; margin-left: auto; }
+.lanc-resumo { margin: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+dialog label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 0.9rem; }
 
 /* Atualizações e releases */
 .settings select { max-width: 100%; }

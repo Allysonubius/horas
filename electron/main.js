@@ -312,7 +312,7 @@ function criarBandeja() {
 
 function criarJanela() {
   const win = new BrowserWindow({
-    width: 1180,
+    width: 1280,
     height: 820,
     minWidth: 720,
     minHeight: 520,

@@ -239,3 +239,37 @@ test('horas extras no mês: saldo, folga, fim de semana e projeção', () => {
   assert.equal(sum.remainingWorkdays, 16);
   assert.equal(sum.projected, 480 + 7 * 60 + 16 * 480);
 });
+
+const varios = (...l) => ({ periodos: l.map(([inicio, fim]) => ({ inicio, fim })) });
+const CINCO = [['08:00', '09:30'], ['10:00', '12:00'], ['13:00', '15:00'], ['15:15', '16:45'], ['18:00', '19:00']];
+
+test('várias entradas e saídas: soma os períodos e mede as pausas', () => {
+  const ev = H.evaluateDay(varios(...CINCO), S);
+  assert.deepEqual([ev.minutes, ev.lunch, ev.complete, ev.errors.length], [480, 180, true, 0]);
+  assert.equal(H.evaluateDay(varios(...[...CINCO].reverse()), S).minutes, 480); // a ordem de digitação não importa
+  assert.equal(H.evaluateDay(comExtras(varios(...CINCO), ['17:00', '18:00']), S).minutes, 540);
+  assert.equal(H.evaluateDay(comExtras(varios(...CINCO), ['14:00', '14:30']), S).extraErrors.length, 1);
+});
+
+test('várias entradas e saídas: validações', () => {
+  const erros = (...l) => H.evaluateDay(varios(...l), S).errors.length;
+  assert.equal(erros(['08:00', ''], ['10:00', '12:00']), 1);
+  assert.equal(erros(['08:00', '10:30'], ['10:00', '12:00']), 1);
+  assert.equal(erros(['08:00', '07:00']), 1);
+  assert.equal(erros(['', '10:00']), 1);
+  assert.equal(erros(['08:00', '10:00'], ['10:00', '']), 0);
+});
+
+test('várias entradas e saídas: previsão com lançamento aberto e em pausa', () => {
+  const aberto = varios(['08:00', '10:00'], ['10:30', '12:00'], ['13:00', '']);
+  const f = H.dayForecast(aberto, S, 14 * 60);
+  assert.deepEqual([f.saida, f.total, f.almoco, f.ateAgora, f.previsto.saida], [17 * 60 + 30, 480, 90, 270, true]);
+  assert.equal(H.exitSuggestions(aberto, 60, S).compensated, 16 * 60 + 30);
+  const pausa = { ...varios(['08:00', '10:00'], ['10:30', '12:00']), emPausa: true };
+  const ev = H.evaluateDay(pausa, S);
+  assert.deepEqual([ev.complete, ev.minutes], [false, 210]);
+  const g = H.dayForecast(pausa, S, 13 * 60); // volta agora, 13:00
+  assert.deepEqual([g.saida, g.total, g.almoco, g.ateAgora], [17 * 60 + 30, 480, 90, 210]);
+  const sum = H.summarizeMonth(2026, 11, { '2026-11-30': pausa }, S, '2026-11-30');
+  assert.deepEqual([sum.remainingWorkdays, sum.projected, sum.balance], [1, 480, 0]);
+});

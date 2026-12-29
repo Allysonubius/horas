@@ -35,7 +35,8 @@ Na primeira abertura:
 - **Registro diário**: entrada, saída para o almoço, retorno e saída. O almoço é opcional.
 - **Almoço**: a duração registrada aparece em cada dia e somada no mês, e não conta como hora trabalhada. Durante o almoço, o painel "Hoje" mostra o retorno previsto.
 - **Resumo do mês**: trabalhado, quanto falta para a meta, saldo (banco) frente à jornada diária e projeção de fechamento.
-- **Horas extras**: o botão "+ Extra" de cada dia abre campos de início e fim, com quantos períodos forem necessários (até 10). Vale para qualquer dia, inclusive folga, feriado e fim de semana.
+- **Várias entradas e saídas**: o botão da coluna "Lançamentos" abre uma janela para registrar quantas entradas e saídas o dia tiver (até 20). O tempo entre uma saída e a próxima entrada conta como pausa. Os campos da tabela continuam disponíveis para o dia simples, com um almoço.
+- **Horas extras**: na mesma janela, marque o lançamento como "Hora extra". Vale para qualquer dia, inclusive folga, feriado e fim de semana.
 - **Previsão do dia**: ao digitar a entrada, cada campo ainda vazio mostra o horário previsto (saída para o almoço, retorno e saída) para fechar a jornada, e a previsão se ajusta a cada horário informado. O painel "Hoje" mostra também as horas trabalhadas até agora e como o mês fica se o dia fechar como previsto.
 - **Painel "Hoje"**: com a entrada preenchida, mostra a saída para cumprir a jornada e a saída ajustada pelo saldo acumulado — mais cedo se o saldo é positivo, mais tarde se é negativo. Enquanto o retorno do almoço não é informado, considera o almoço padrão.
 - **Feriados**: os feriados nacionais do Brasil são identificados automaticamente, inclusive os móveis (Sexta-feira Santa), e não contam como dia útil na meta. Carnaval e Corpus Christi (pontos facultativos) podem ser incluídos por empresa.
@@ -66,9 +67,9 @@ Este repositório contém apenas código: nenhum registro de horas faz parte del
 
 | Item | Regra |
 | --- | --- |
-| Almoço | `retorno − saída almoço` |
+| Pausas | soma do tempo entre cada saída e a entrada seguinte |
 | Horas extras | soma dos períodos (fim menor que o início = terminou no dia seguinte) |
-| Total do dia | `(saída − entrada) − almoço + horas extras` |
+| Total do dia | soma de (saída − entrada) de cada lançamento + horas extras |
 | Saldo do dia | total − jornada diária (em fins de semana e feriados, tudo conta como extra) |
 | Faltam | meta do mês − trabalhado |
 | Dias úteis restantes | dias de segunda a sexta que não são feriado, de hoje em diante, ainda não concluídos e não marcados como folga/abono |

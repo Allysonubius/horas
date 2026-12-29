@@ -13,6 +13,8 @@
  *     metas: { 'AAAA-MM': minutos },             // meta específica de um mês (ex.: mês de entrada ou saída)
  *     dias: { 'AAAA-MM-DD': { entrada, saidaAlmoco, retornoAlmoco, saida, tipo, obs,
  *                             extras: [{ inicio, fim }] } }   // horas extras do dia
+ *   Dia com mais de duas entradas e saídas troca os quatro horários por
+ *   { periodos: [{ inicio, fim }], emPausa }.
  *   }]
  * }
  */
@@ -29,7 +31,7 @@
   const SETTINGS_KEYS = ['metaMensal', 'jornadaDiaria', 'almocoPadrao'];
   const MAX_NOME = 60;
   const MAX_OBS = 200;
-  const MAX_EXTRAS = 10; // períodos de hora extra por dia
+  const MAX_PERIODOS = 20; // lançamentos de cada tipo (normal e extra) por dia
 
   function novoId() {
     return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -40,15 +42,55 @@
   }
 
   /** Mantém só períodos com algum horário válido. Retorna [] se não houver nenhum. */
-  function limparExtras(src) {
-    const extras = [];
+  function limparPeriodos(src) {
+    const lista = [];
     for (const item of Array.isArray(src) ? src : []) {
       if (!item || typeof item !== 'object') continue;
       const clean = {};
       for (const f of ['inicio', 'fim']) if (H.parseTime(item[f]) !== null) clean[f] = item[f];
-      if (Object.keys(clean).length && extras.length < MAX_EXTRAS) extras.push(clean);
+      if (Object.keys(clean).length && lista.length < MAX_PERIODOS) lista.push(clean);
     }
-    return extras;
+    return lista;
+  }
+
+  /** Lançamentos de um dia, qualquer que seja o formato gravado: { normais, extras, emPausa }. */
+  function lancamentosDe(rec) {
+    const r = rec || {};
+    const extras = limparPeriodos(r.extras);
+    const periodos = limparPeriodos(r.periodos);
+    if (periodos.length) return { normais: periodos, extras, emPausa: r.emPausa === true };
+    const comAlmoco = r.saidaAlmoco || r.retornoAlmoco;
+    const normais = comAlmoco
+      ? [{ inicio: r.entrada, fim: r.saidaAlmoco }, { inicio: r.retornoAlmoco, fim: r.saida }]
+      : [{ inicio: r.entrada, fim: r.saida }];
+    return { normais: limparPeriodos(normais), extras, emPausa: !!r.saidaAlmoco && !r.retornoAlmoco && !r.saida };
+  }
+
+  /**
+   * Novo registro do dia com os lançamentos informados; tipo e observação são mantidos.
+   * Até duas entradas e saídas cabem nos quatro campos simples da tabela; acima disso usa `periodos`.
+   */
+  function aplicarLancamentos(rec, { normais, extras, emPausa }) {
+    const novo = { ...(rec || {}) };
+    for (const k of [...FIELDS, 'periodos', 'emPausa', 'extras']) delete novo[k];
+    const n = limparPeriodos(normais).sort((a, b) => (a.inicio || a.fim).localeCompare(b.inicio || b.fim));
+    const pausa = emPausa === true && n.length > 0 && !!n[n.length - 1].fim;
+    const por = (campo, valor) => { if (valor) novo[campo] = valor; };
+    if (n.length === 1) {
+      por('entrada', n[0].inicio);
+      por(pausa ? 'saidaAlmoco' : 'saida', n[0].fim);
+    } else if (n.length === 2 && !pausa) {
+      por('entrada', n[0].inicio);
+      por('saidaAlmoco', n[0].fim);
+      por('retornoAlmoco', n[1].inicio);
+      por('saida', n[1].fim);
+    } else if (n.length) {
+      novo.periodos = n;
+      if (pausa) novo.emPausa = true;
+    }
+    const ex = limparPeriodos(extras);
+    if (ex.length) novo.extras = ex;
+    return novo;
   }
 
   function limparDias(src) {
@@ -56,10 +98,16 @@
     for (const [iso, rec] of Object.entries(src && typeof src === 'object' ? src : {})) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !rec || typeof rec !== 'object') continue;
       const clean = {};
-      for (const f of FIELDS) if (H.parseTime(rec[f]) !== null) clean[f] = rec[f];
+      const periodos = limparPeriodos(rec.periodos);
+      if (periodos.length) {
+        clean.periodos = periodos;
+        if (rec.emPausa === true) clean.emPausa = true;
+      } else {
+        for (const f of FIELDS) if (H.parseTime(rec[f]) !== null) clean[f] = rec[f];
+      }
       if (rec.tipo === H.TIPOS.FOLGA || rec.tipo === H.TIPOS.ABONO) clean.tipo = rec.tipo;
       if (typeof rec.obs === 'string' && rec.obs.trim()) clean.obs = rec.obs.trim().slice(0, MAX_OBS);
-      const extras = limparExtras(rec.extras);
+      const extras = limparPeriodos(rec.extras);
       if (extras.length) clean.extras = extras;
       if (Object.keys(clean).length) dias[iso] = clean;
     }
@@ -142,5 +190,5 @@
     };
   }
 
-  return { SCHEMA, FIELDS, MAX_NOME, MAX_OBS, MAX_EXTRAS, limparExtras, novaEmpresa, normalizar, empresaAtiva, chaveMes, configDoMes };
+  return { SCHEMA, FIELDS, MAX_NOME, MAX_OBS, MAX_PERIODOS, lancamentosDe, aplicarLancamentos, novaEmpresa, normalizar, empresaAtiva, chaveMes, configDoMes };
 });

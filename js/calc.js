@@ -10,7 +10,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '2.5.0';
+  const VERSION = '2.6.0';
 
   const DEFAULT_SETTINGS = Object.freeze({
     metaMensal: 152 * 60, // 152:00
@@ -132,7 +132,8 @@
 
   /**
    * Avalia o registro de um dia, somando a jornada normal e as horas extras.
-   * rec: { entrada, saidaAlmoco, retornoAlmoco, saida, tipo, extras: [{ inicio, fim }] }
+   * rec: { entrada, saidaAlmoco, retornoAlmoco, saida, tipo, extras: [{ inicio, fim }] } ou, no lugar
+   * dos quatro horários, { periodos: [{ inicio, fim }], emPausa } para dias com várias entradas e saídas.
    * Retorna { minutes, regular, extra, lunch, complete, empty, errors[], extraErrors[], extraPending }.
    * - `minutes` = `regular` + `extra`; `complete`, `empty` e `errors` tratam só da jornada normal.
    * - Um período extra inválido não é somado, mas não invalida o resto do dia.
@@ -150,6 +151,62 @@
     };
   }
 
+  /** Lançamentos do dia em minutos e em ordem, ou null se o dia usa os quatro campos simples. */
+  function periodosDe(rec) {
+    if (!rec || !Array.isArray(rec.periodos)) return null;
+    const lista = rec.periodos
+      .map((p) => ({ ini: parseTime(p && p.inicio), fim: parseTime(p && p.fim) }))
+      .filter((p) => p.ini !== null || p.fim !== null)
+      .sort((a, b) => (a.ini === null ? a.fim : a.ini) - (b.ini === null ? b.fim : b.ini));
+    return lista.length ? lista : null;
+  }
+
+  const somaFechados = (lista) => lista.reduce((acc, p) => acc + (p.fim !== null ? p.fim - p.ini : 0), 0);
+
+  /**
+   * Jornada normal com várias entradas e saídas. Só o último lançamento pode estar sem saída.
+   * O tempo entre uma saída e a entrada seguinte é pausa (`lunch`) e não conta como trabalho.
+   * Com `emPausa`, todos os lançamentos estão fechados, mas a pessoa ainda volta: o dia não encerrou.
+   */
+  function evaluatePeriodos(lista, emPausa) {
+    const errors = [];
+    let lunch = 0;
+    lista.forEach((p, i) => {
+      if (p.ini === null) {
+        errors.push('Saída ' + formatClock(p.fim) + ': informe a entrada.');
+        return;
+      }
+      if (p.fim === null && i < lista.length - 1) {
+        errors.push('Entrada ' + formatClock(p.ini) + ': informe a saída, pois há outro lançamento depois.');
+      }
+      if (p.fim !== null && p.fim <= p.ini) {
+        errors.push('Lançamento ' + formatClock(p.ini) + ' às ' + formatClock(p.fim) + ': a saída deve ser depois da entrada.');
+      }
+      const antes = lista[i - 1];
+      if (antes && antes.ini !== null && antes.fim !== null) {
+        if (p.ini < antes.fim) errors.push('Entrada ' + formatClock(p.ini) + ': coincide com o lançamento anterior.');
+        else lunch += p.ini - antes.fim;
+      }
+    });
+    if (errors.length) return { minutes: 0, lunch: 0, complete: false, empty: false, errors };
+    const complete = lista[lista.length - 1].fim !== null && !emPausa;
+    return { minutes: somaFechados(lista), lunch, complete, empty: false, errors };
+  }
+
+  /**
+   * Como o dia fecha para somar `target` minutos: { retorno, saida, total }.
+   * Em pausa, considera a volta agora (`nowMinutes`) ou, sem essa informação, logo após a última saída.
+   */
+  function fecharPeriodos(lista, target, nowMinutes) {
+    const ultimo = lista[lista.length - 1];
+    const feito = somaFechados(lista);
+    const falta = Math.max(target - feito, 0);
+    if (ultimo.fim === null) return { retorno: null, saida: ultimo.ini + falta, total: feito + falta };
+    if (!falta) return { retorno: null, saida: ultimo.fim, total: feito };
+    const retorno = Math.max(ultimo.fim, typeof nowMinutes === 'number' ? nowMinutes : 0);
+    return { retorno, saida: retorno + falta, total: feito + falta };
+  }
+
   /**
    * Horas extras do dia. Um fim menor que o início significa que o período terminou no dia seguinte.
    * Períodos que coincidem com a jornada normal ou entre si são recusados, para não contar em dobro.
@@ -159,7 +216,10 @@
     const r = rec || {};
     const lista = Array.isArray(r.extras) ? r.extras : [];
     const ocupado = [];
-    if (regularValido && (r.tipo || TIPOS.TRABALHO) === TIPOS.TRABALHO) {
+    const periodos = periodosDe(r);
+    if (regularValido && periodos && (r.tipo || TIPOS.TRABALHO) === TIPOS.TRABALHO) {
+      for (const p of periodos) ocupado.push([p.ini, p.fim !== null ? p.fim : p.ini + 1]);
+    } else if (regularValido && (r.tipo || TIPOS.TRABALHO) === TIPOS.TRABALHO) {
       const e = parseTime(r.entrada);
       const sa = parseTime(r.saidaAlmoco);
       const ra = parseTime(r.retornoAlmoco);
@@ -217,6 +277,9 @@
     if (tipo === TIPOS.FOLGA) return { minutes: 0, lunch: 0, complete: true, empty: false, errors: [] };
     if (tipo === TIPOS.ABONO) return { minutes: s.jornadaDiaria, lunch: 0, complete: true, empty: false, errors: [] };
 
+    const periodos = periodosDe(r);
+    if (periodos) return evaluatePeriodos(periodos, r.emPausa === true);
+
     const e = parseTime(r.entrada);
     const sa = parseTime(r.saidaAlmoco);
     const ra = parseTime(r.retornoAlmoco);
@@ -254,9 +317,11 @@
    * Enquanto o retorno do almoço não foi registrado, assume `almocoPadrao`.
    * Retorna minutos do dia (pode passar de 23:59 ou ficar antes do último registro) ou null sem entrada.
    */
-  function exitTimeFor(rec, targetMinutes, settings) {
+  function exitTimeFor(rec, targetMinutes, settings, nowMinutes) {
     const s = settings || DEFAULT_SETTINGS;
     const r = rec || {};
+    const periodos = periodosDe(r);
+    if (periodos) return fecharPeriodos(periodos, targetMinutes, nowMinutes).saida;
     const e = parseTime(r.entrada);
     if (e === null) return null;
     const sa = parseTime(r.saidaAlmoco);
@@ -351,6 +416,24 @@
   function dayForecast(rec, settings, nowMinutes) {
     const s = settings || DEFAULT_SETTINGS;
     const r = rec || {};
+    const periodos = periodosDe(r);
+    if (periodos) {
+      const ultimo = periodos[periodos.length - 1];
+      const ev = evaluatePeriodos(periodos, r.emPausa === true);
+      if (ev.errors.length) return null;
+      const f = ev.complete ? { retorno: null, saida: ultimo.fim, total: ev.minutes } : fecharPeriodos(periodos, s.jornadaDiaria, nowMinutes);
+      const correndo = ultimo.fim === null && typeof nowMinutes === 'number' ? Math.max(nowMinutes - ultimo.ini, 0) : 0;
+      return {
+        entrada: periodos[0].ini,
+        saidaAlmoco: null,
+        retornoAlmoco: null,
+        saida: f.saida,
+        almoco: ev.lunch + (f.retorno !== null ? f.retorno - ultimo.fim : 0),
+        total: f.total,
+        previsto: { saidaAlmoco: false, retornoAlmoco: false, saida: !ev.complete },
+        ateAgora: typeof nowMinutes === 'number' ? ev.minutes + correndo : null,
+      };
+    }
     const e = parseTime(r.entrada);
     if (e === null) return null;
     const reg = { sa: parseTime(r.saidaAlmoco), ra: parseTime(r.retornoAlmoco), sd: parseTime(r.saida) };
@@ -387,14 +470,14 @@
    * Sugestões de saída para um dia em andamento.
    * balanceBefore: saldo acumulado nos demais dias concluídos do mês.
    */
-  function exitSuggestions(rec, balanceBefore, settings) {
+  function exitSuggestions(rec, balanceBefore, settings, nowMinutes) {
     const s = settings || DEFAULT_SETTINGS;
-    const normal = exitTimeFor(rec, s.jornadaDiaria, s);
+    const normal = exitTimeFor(rec, s.jornadaDiaria, s, nowMinutes);
     if (normal === null) return null;
     const target = Math.max(s.jornadaDiaria - balanceBefore, 0);
     return {
       normal, // cumpre exatamente a jornada diária
-      compensated: exitTimeFor(rec, target, s), // zera o saldo acumulado (sai antes se positivo, depois se negativo)
+      compensated: exitTimeFor(rec, target, s, nowMinutes), // zera o saldo acumulado (sai antes se positivo, depois se negativo)
       compensatedTarget: target,
     };
   }
