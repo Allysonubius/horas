@@ -11,8 +11,8 @@
   const FIELD_NAMES = { entrada: 'Entrada', saidaAlmoco: 'Saída almoço', retornoAlmoco: 'Retorno', saida: 'Saída' };
   const TIPO_LABELS = [
     [H.TIPOS.TRABALHO, 'Trabalho'],
-    [H.TIPOS.FOLGA, 'Feriado/Folga'],
-    [H.TIPOS.ABONO, 'Abono/Atestado'],
+    [H.TIPOS.FOLGA, 'Folga'],
+    [H.TIPOS.ABONO, 'Abono'],
   ];
 
   const $ = (id) => document.getElementById(id);
@@ -20,6 +20,7 @@
   let state = M.normalizar(null);
   const now = new Date();
   let view = { year: now.getFullYear(), month: now.getMonth() + 1 };
+  let tela = 'registro';
   const rows = new Map(); // iso -> referências dos elementos da linha
 
   function todayISO() {
@@ -83,6 +84,7 @@
     return node;
   }
 
+  const rotuloLanc = (n) => n + (n === 1 ? ' período' : ' períodos');
   const COLUNAS = 12; // colunas da tabela de dias
 
   function buildTable() {
@@ -101,11 +103,12 @@
       if (H.isWeekend(year, month, d)) tr.classList.add('weekend');
       if (iso === today) tr.classList.add('is-today');
 
-      const label = String(d).padStart(2, '0') + ' ' + WEEKDAYS[H.weekday(year, month, d)];
-      const dia = el('td', { className: 'num', textContent: label });
+      const dia = el('td', { className: 'dia' }, [
+        el('b', { textContent: String(d).padStart(2, '0') }), el('span', { textContent: WEEKDAYS[H.weekday(year, month, d)] }),
+      ]);
       if (feriados[iso]) {
         tr.classList.add('holiday');
-        dia.append(el('span', { className: 'tag', textContent: feriados[iso] }));
+        dia.append(el('span', { className: 'tag', textContent: feriados[iso], title: feriados[iso] }));
       }
       tr.append(dia);
 
@@ -124,7 +127,7 @@
       tr.classList.toggle('multi', multi);
       const valores = multi ? { entrada: normais[0].inicio, saida: normais[normais.length - 1].fim } : rec;
       const quantos = normais.length + periodosExtras.length;
-      const lancar = el('button', { type: 'button', className: 'lanc-btn' + (quantos ? ' tem' : ''), textContent: quantos ? quantos + ' lanç.' : '+ Lançar' });
+      const lancar = el('button', { type: 'button', className: 'lanc-btn' + (quantos ? ' tem' : ''), textContent: quantos ? rotuloLanc(quantos) : '+ Lançar' });
       lancar.setAttribute('aria-label', 'Lançamentos do dia ' + d + (quantos ? ': ' + quantos : ''));
       lancar.addEventListener('click', () => openLancamentos(iso));
       tr.append(el('td', null, [lancar]));
@@ -132,12 +135,14 @@
       const prevs = {}; // horário previsto, exibido abaixo de cada campo ainda não preenchido
       for (const f of M.FIELDS) {
         const input = el('input', { type: 'time', value: valores[f] || '', ariaLabel: FIELD_NAMES[f] + ' dia ' + d, readOnly: multi });
+        input.classList.toggle('vazio', !input.value);
         if (multi) input.addEventListener('click', () => openLancamentos(iso));
         input.addEventListener('input', () => {
           setField(iso, f, input.value);
+          input.classList.toggle('vazio', !input.value);
           const n = M.lancamentosDe(empresa().dias[iso]);
           const total = n.normais.length + n.extras.length;
-          lancar.textContent = total ? total + ' lanç.' : '+ Lançar';
+          lancar.textContent = total ? rotuloLanc(total) : '+ Lançar';
           lancar.classList.toggle('tem', total > 0);
           refresh();
         });
@@ -149,7 +154,7 @@
       const extra = el('td', { className: 'num' });
       const total = el('td', { className: 'num' });
       const balance = el('td', { className: 'num' });
-      const obs = el('input', { type: 'text', value: rec.obs || '', maxLength: M.MAX_OBS, ariaLabel: 'Observação dia ' + d });
+      const obs = el('input', { type: 'text', value: rec.obs || '', maxLength: M.MAX_OBS, placeholder: 'Anotar', ariaLabel: 'Observação dia ' + d });
       obs.addEventListener('change', () => setField(iso, 'obs', obs.value.trim()));
       tr.append(lunch, extra, total, balance, el('td', { className: 'obs' }, [obs]));
 
@@ -307,6 +312,8 @@
     return partes.join(' · ');
   }
 
+  const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+
   function clock(minutes) {
     return H.formatClock(minutes) || 'após 23:59';
   }
@@ -355,9 +362,11 @@
     const pct = sum.goal > 0 ? Math.min(100, Math.round((sum.worked / sum.goal) * 100)) : 100;
     $('progressBar').style.width = pct + '%';
     $('progress').setAttribute('aria-valuenow', String(pct));
-    $('sumGoal').textContent = pct + '% da meta de ' + H.formatDuration(sum.goal) +
-      (sum.extraTotal ? ' · extras no mês: ' + H.formatDuration(sum.extraTotal) : '') +
-      (sum.lunchTotal ? ' · pausas no mês: ' + H.formatDuration(sum.lunchTotal) : '');
+    $('sumGoal').textContent = pct + '% da meta de ' + H.formatDuration(sum.goal);
+    $('ftLunch').textContent = H.formatDuration(sum.lunchTotal);
+    $('ftExtra').textContent = H.formatDuration(sum.extraTotal);
+    $('ftTotal').textContent = H.formatDuration(sum.worked);
+    setSigned($('ftBalance'), sum.balance);
 
     const missing = $('sumMissing');
     if (sum.missing > 0) {
@@ -367,9 +376,9 @@
       missing.textContent = 'Meta atingida';
       missing.className = 'value pos';
     }
-    let remainingText = sum.remainingWorkdays + ' dia(s) útil(eis) restante(s)';
+    let remainingText = plural(sum.remainingWorkdays, 'dia útil restante', 'dias úteis restantes');
     if (sum.missing > 0 && sum.requiredPerDay !== null) {
-      remainingText += ' · média necessária: ' + H.formatDuration(sum.requiredPerDay) + '/dia';
+      remainingText += ', média de ' + H.formatDuration(sum.requiredPerDay) + ' por dia';
     } else if (sum.surplus > 0) {
       remainingText = 'Excedente de ' + H.formatDuration(sum.surplus);
     }
@@ -379,16 +388,16 @@
     bal.className = 'value';
     setSigned(bal, sum.balance);
     $('sumBalanceHint').textContent =
-      sum.daysDone + ' dia(s) concluído(s), frente a ' + H.formatDuration(s.jornadaDiaria) + '/dia' +
-      (sum.invalidDays ? ' · ' + sum.invalidDays + ' dia(s) com erro' : '');
+      plural(sum.daysDone, 'dia concluído', 'dias concluídos') +
+      (sum.invalidDays ? ', ' + plural(sum.invalidDays, 'dia com erro', 'dias com erro') : '');
 
     const proj = $('sumProjected');
     proj.textContent = H.formatDuration(sum.projected);
     proj.className = 'value ' + (sum.projected >= sum.goal ? 'pos' : 'neg');
     const diff = sum.projected - sum.goal;
     $('sumProjectedHint').textContent =
-      'Cumprindo ' + H.formatDuration(s.jornadaDiaria) + ' nos dias restantes: ' +
-      (diff >= 0 ? 'sobra ' : 'falta ') + H.formatDuration(Math.abs(diff));
+      (diff >= 0 ? 'Sobram ' : 'Faltarão ') + H.formatDuration(Math.abs(diff)) +
+      ' com ' + H.formatDuration(s.jornadaDiaria) + ' por dia';
 
     renderToday(sum, today, s);
     renderEmpresas(today);
@@ -400,76 +409,71 @@
     panel.hidden = !p;
     if (!p) return;
 
+    const dur = H.formatDuration;
+    $('todayTitulo').textContent = 'Hoje, ' + new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     const rec = empresa().dias[today] || {};
-    const items = [];
-    const line = (...parts) => items.push(el('li', null, parts));
-    const bold = (text) => el('b', { textContent: text });
+    const figs = [];
+    const notes = [];
+    const fig = (label, valor, dica, classe) => figs.push(el('div', { className: 'fig' }, [
+      el('span', { className: 'label', textContent: label }),
+      el('span', { className: 'value ' + (classe || ''), textContent: valor }),
+      el('span', { className: 'hint', textContent: dica || '' }),
+    ]));
+    const note = (texto) => notes.push(el('li', { textContent: texto }));
+    const figExtra = () => { if (p.extra) fig('Horas extras', dur(p.extra), 'já somadas ao mês'); };
 
-    if (p.feriado) {
-      line('Hoje é feriado: ', bold(p.feriado), '. Não há jornada prevista; o que for trabalhado conta como saldo.');
-    }
+    if (p.feriado) note('Hoje é feriado: ' + p.feriado + '. O que for trabalhado conta como saldo.');
     if (p.tipo !== H.TIPOS.TRABALHO) {
-      line('Dia marcado como ', bold(p.tipo === H.TIPOS.FOLGA ? 'feriado/folga' : 'abono/atestado'), '.');
+      note('Dia marcado como ' + (p.tipo === H.TIPOS.FOLGA ? 'folga' : 'abono') + '.');
+      figExtra();
     } else if (p.errors.length) {
-      line('Corrija os horários de hoje para ver a saída sugerida.');
+      note('Corrija os horários de hoje para ver a saída prevista: ' + p.errors.join(' '));
     } else if (p.complete) {
-      line('Dia concluído: total ', bold(H.formatDuration(p.minutes)), ', saldo do dia ',
-        bold(H.formatDuration(p.balance, true)), '.');
+      fig('Total do dia', dur(p.minutes), 'dia concluído');
+      fig('Saldo do dia', dur(p.balance, true), '', p.balance > 0 ? 'pos' : p.balance < 0 ? 'neg' : '');
+      figExtra();
       if (p.expected && p.regular < s.jornadaDiaria) {
-        line('Se ainda vai voltar hoje, abra os lançamentos do dia e adicione a próxima entrada ou marque que está em pausa.');
+        note('Se ainda vai voltar hoje, abra os lançamentos e adicione a próxima entrada ou marque que está em pausa.');
       }
     } else if (p.empty) {
-      line('Registre a entrada para ver o horário de saída sugerido.');
+      figExtra();
+      note('Registre a entrada para ver o horário de saída previsto.');
     } else {
       const sug = H.exitSuggestions(rec, sum.balance, s, nowMinutes());
       const fc = H.dayForecast(rec, s, nowMinutes());
-      line('Previsão de hoje: entrada ', bold(clock(fc.entrada)), ' · ', forecastText(fc), '.');
-      const faltaHoje = Math.max(s.jornadaDiaria - fc.ateAgora, 0);
-      line('Trabalhado até agora: ', bold(H.formatDuration(fc.ateAgora)),
-        faltaHoje ? ' (faltam ' + H.formatDuration(faltaHoje) + ' para a jornada).' : ' (jornada cumprida).');
+      const falta = Math.max(s.jornadaDiaria - fc.ateAgora, 0);
       const mesPrevisto = sum.worked - p.regular + fc.total;
-      line('Fechando o dia como previsto, o mês vai a ', bold(H.formatDuration(mesPrevisto)), ' de ',
-        H.formatDuration(sum.goal), Math.max(sum.goal - mesPrevisto, 0)
-          ? ' (faltarão ' + H.formatDuration(sum.goal - mesPrevisto) + ').' : ' (meta atingida).');
-      if (rec.emPausa) line('Você está em pausa. A saída abaixo considera a volta agora.');
-      const assumed = !rec.periodos && H.parseTime(rec.retornoAlmoco) === null
-        ? ' (considerando almoço de ' + H.formatDuration(s.almocoPadrao) + ')' : '';
+      fig('Trabalhado até agora', dur(fc.ateAgora), falta ? 'faltam ' + dur(falta) : 'jornada cumprida');
+      fig('Saída prevista', clock(sug.normal), 'para cumprir ' + dur(s.jornadaDiaria));
+      if (sum.balance) {
+        const jaPode = sum.balance > 0 && sug.compensated <= nowMinutes(); // o saldo já cobre o resto do dia
+        fig(sum.balance > 0 ? 'Pode sair mais cedo' : 'Para compensar o saldo', jaPode ? 'Já pode sair' : clock(sug.compensated),
+          'saldo de ' + dur(sum.balance, true));
+      }
+      fig('Mês ao fechar o dia', dur(mesPrevisto), 'de ' + dur(sum.goal));
+      figExtra();
       const saiuAlmoco = H.parseTime(rec.saidaAlmoco);
-      if (saiuAlmoco !== null && H.parseTime(rec.retornoAlmoco) === null) {
-        line('Em horário de almoço desde ', bold(rec.saidaAlmoco), ': retorno previsto para ',
-          bold(clock(saiuAlmoco + s.almocoPadrao)), '. Registre o retorno para contar o almoço real.');
-      }
-      line('Para cumprir ', bold(H.formatDuration(s.jornadaDiaria)), ' hoje, saia às ', bold(clock(sug.normal)), assumed, '.');
-      if (sum.balance > 0) {
-        line('Saldo acumulado de ', bold(H.formatDuration(sum.balance, true)), ': você pode sair mais cedo, às ',
-          bold(clock(sug.compensated)), ', e zerar o saldo.');
-      } else if (sum.balance < 0) {
-        line('Saldo acumulado de ', bold(H.formatDuration(sum.balance, true)), ': para compensar tudo hoje, saia mais tarde, às ',
-          bold(clock(sug.compensated)), '.');
+      if (rec.emPausa) {
+        note('Você está em pausa. A saída prevista considera a volta agora.');
+      } else if (saiuAlmoco !== null && H.parseTime(rec.retornoAlmoco) === null) {
+        note('Em almoço desde ' + rec.saidaAlmoco + ', com retorno previsto para ' + clock(saiuAlmoco + s.almocoPadrao) + '.');
+      } else if (fc.previsto.saidaAlmoco) {
+        note('Almoço previsto das ' + clock(fc.saidaAlmoco) + ' às ' + clock(fc.retornoAlmoco) + '.');
       }
     }
+    if (p.extraErrors.length) note('Há hora extra de hoje com horário a corrigir; ela não foi somada.');
 
-    if (p.extra) {
-      line('Horas extras de hoje: ', bold(H.formatDuration(p.extra)), ', já somadas ao total do mês e ao saldo.');
-    }
-    if (p.extraErrors.length) line('Há hora extra de hoje com horário a corrigir; ela não foi somada.');
-
-    if (p.tipo === H.TIPOS.TRABALHO && !p.complete && sum.missing > 0 && sum.requiredPerDay !== null) {
-      const b = bold(H.formatDuration(sum.requiredPerDay));
-      if (sum.requiredPerDay > s.jornadaDiaria) b.className = 'warn';
-      line('Para fechar a meta de ', bold(H.formatDuration(sum.goal)), ' é preciso em média ', b,
-        ' por dia nos ', bold(String(sum.remainingWorkdays)), ' dia(s) útil(eis) restante(s).');
-    }
-    $('todayBody').replaceChildren(el('ul', null, items));
+    const partes = [];
+    if (figs.length) partes.push(el('div', { className: 'figs' }, figs));
+    if (notes.length) partes.push(el('ul', { className: 'notes' }, notes));
+    $('todayBody').replaceChildren(...partes);
+    $('todayBody').className = partes.length > 1 ? 'tela' : '';
   }
 
   // ---------- Visão geral das empresas ----------
 
-  /** Tabela com a situação de todas as empresas no mês em exibição (aparece a partir de duas). */
+  /** Tabela com a situação de todas as empresas no mês em exibição. */
   function renderEmpresas(today) {
-    const panel = $('empresasPanel');
-    panel.hidden = state.empresas.length < 2;
-    if (panel.hidden) return;
     const tot = { goal: 0, worked: 0, extraTotal: 0, missing: 0, balance: 0 };
     const signed = (minutes) => {
       const td = el('td', { className: 'num' });
@@ -480,7 +484,7 @@
       const sum = H.summarizeMonth(view.year, view.month, e.dias, M.configDoMes(e, view.year, view.month), today);
       for (const k of Object.keys(tot)) tot[k] += sum[k];
       const ativa = e.id === state.empresaAtiva;
-      const abrir = el('button', { type: 'button', textContent: ativa ? 'Em uso' : 'Abrir', disabled: ativa });
+      const abrir = el('button', { type: 'button', className: 'small', textContent: ativa ? 'Em uso' : 'Usar esta', disabled: ativa });
       abrir.addEventListener('click', () => selecionarEmpresa(e.id));
       return el('tr', { className: ativa ? 'ativa' : '' }, [
         el('td', { textContent: e.nome }),
@@ -489,10 +493,11 @@
         el('td', { className: 'num', textContent: H.formatDuration(sum.extraTotal) }),
         el('td', { className: 'num', textContent: sum.missing ? H.formatDuration(sum.missing) : 'Meta atingida' }),
         signed(sum.balance),
-        el('td', null, [abrir]),
+        el('td', { className: 'acao' }, [abrir]),
       ]);
     });
     $('empresasBody').replaceChildren(...linhas);
+    $('empresasFoot').hidden = state.empresas.length < 2;
     $('empresasFoot').replaceChildren(el('tr', null, [
       el('td', { textContent: 'Total (' + state.empresas.length + ' empresas)' }),
       el('td', { className: 'num', textContent: H.formatDuration(tot.goal) }),
@@ -510,6 +515,159 @@
     render();
   }
 
+  // ---------- Comparativo entre meses ----------
+
+  const nomeMes = (month, estilo) => new Date(2000, month - 1, 1).toLocaleDateString('pt-BR', { month: estilo }).replace('.', '');
+  const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+  function renderComparativo() {
+    const e = empresa();
+    const ano = H.summarizeYear(view.year, e.dias, (y, m) => M.configDoMes(e, y, m), todayISO());
+    $('compVazio').hidden = ano.ativos > 0;
+    $('compConteudo').hidden = ano.ativos === 0;
+    $('compVazio').textContent = 'Nenhuma hora registrada em ' + view.year + ' para ' + e.nome + '.';
+    if (!ano.ativos) return;
+
+    const dur = H.formatDuration;
+    const card = (label, valor, dica, classe) => el('div', { className: 'card' }, [
+      el('span', { className: 'label', textContent: label }),
+      el('span', { className: 'value ' + (classe || ''), textContent: valor }),
+      el('span', { className: 'hint', textContent: dica }),
+    ]);
+    $('compCards').replaceChildren(
+      card('Total em ' + view.year, dur(ano.worked), ano.extra ? dur(ano.extra) + ' de horas extras' : 'Sem horas extras'),
+      card('Média por mês', dur(ano.average), ano.fechados ? plural(ano.fechados, 'mês fechado', 'meses fechados') : 'Mês em andamento'),
+      card('Mês com mais horas', ano.best ? maiuscula(nomeMes(ano.best.month, 'long')) : '—', ano.best ? dur(ano.best.worked) : ''),
+      card('Saldo do ano', dur(ano.balance, true),
+        'Meta atingida em ' + ano.metasAtingidas + ' de ' + plural(ano.ativos, 'mês', 'meses'),
+        ano.balance > 0 ? 'pos' : ano.balance < 0 ? 'neg' : ''),
+    );
+    renderGrafico(ano);
+    renderTabelaComparativo(ano);
+  }
+
+  /** Colunas empilhadas (normais + extras) com a meta de cada mês tracejada. */
+  function renderGrafico(ano) {
+    const ALTURA = 220;
+    const dur = H.formatDuration;
+    const teto = Math.max(...ano.months.map((m) => Math.max(m.worked, m.goal)), 60) * 1.06;
+    const px = (min) => Math.round((min / teto) * ALTURA);
+    const metas = new Set(ano.months.map((m) => m.goal));
+    $('compMetaLegenda').textContent = metas.size === 1 ? 'Meta de ' + dur(ano.months[0].goal) : 'Meta de cada mês';
+    const dica = $('compDica');
+    dica.hidden = true;
+
+    $('compPlot').replaceChildren(...ano.months.map((m) => {
+      const nome = maiuscula(nomeMes(m.month, 'long'));
+      const barra = el('div', { className: 'barra' });
+      for (const [classe, minutos] of [['extra', m.extra], ['normal', m.regular]]) {
+        if (!minutos) continue;
+        const parte = el('i', { className: classe });
+        parte.style.height = Math.max(px(minutos), 2) + 'px';
+        barra.append(parte);
+      }
+      const meta = el('div', { className: 'meta' });
+      meta.style.bottom = px(m.goal) + 'px';
+      const coluna = el('button', { type: 'button', disabled: !m.registros, className: m.situacao === 'andamento' ? 'atual' : '' }, [
+        el('div', { className: 'faixa' }, [barra, meta]),
+        el('span', { className: 'mes', textContent: nomeMes(m.month, 'short') }),
+        el('span', { className: 'horas', textContent: m.registros ? dur(m.worked) : '' }),
+      ]);
+      coluna.setAttribute('aria-label', m.registros
+        ? nome + ': ' + dur(m.worked) + ' de ' + dur(m.goal) + '. Abrir o mês.' : nome + ': sem registros');
+      if (!m.registros) return coluna;
+
+      const linha = (texto, valor, cor) => {
+        const p = el('p', null, [texto, el('b', { textContent: valor })]);
+        if (cor) {
+          const chave = el('i');
+          chave.style.background = cor;
+          p.prepend(chave);
+        }
+        return p;
+      };
+      const mostrar = () => {
+        dica.replaceChildren(
+          el('p', { className: 'titulo', textContent: nome + ' de ' + view.year }),
+          linha('Normais', dur(m.regular), 'var(--series-1)'), linha('Extras', dur(m.extra), 'var(--series-2)'),
+          linha('Total', dur(m.worked)), linha('Meta', dur(m.goal)), linha('Saldo', dur(m.balance, true)),
+        );
+        dica.hidden = false;
+        // Ao lado da coluna, do lado em que couber.
+        const direita = coluna.offsetLeft + coluna.offsetWidth + 6;
+        const cabe = direita + dica.offsetWidth <= $('compChart').clientWidth;
+        dica.style.left = (cabe ? direita : coluna.offsetLeft - dica.offsetWidth - 6) + 'px';
+      };
+      const esconder = () => { dica.hidden = true; };
+      coluna.addEventListener('pointerenter', mostrar);
+      coluna.addEventListener('focus', mostrar);
+      coluna.addEventListener('pointerleave', esconder);
+      coluna.addEventListener('blur', esconder);
+      coluna.addEventListener('click', () => abrirMes(m.month));
+      return coluna;
+    }));
+  }
+
+  function renderTabelaComparativo(ano) {
+    const dur = H.formatDuration;
+    const num = (texto) => el('td', { className: 'num', textContent: texto });
+    const saldo = (minutos) => {
+      const td = num('');
+      setSigned(td, minutos);
+      return td;
+    };
+    $('compBody').replaceChildren(...ano.months.filter((m) => m.registros).map((m) => {
+      const nome = el('td', { textContent: maiuscula(nomeMes(m.month, 'long')) });
+      if (m.situacao === 'andamento') nome.append(el('span', { className: 'andamento', textContent: 'em andamento' }));
+      const preenchido = el('div');
+      preenchido.style.width = Math.min(m.percent, 100) + '%';
+      const pct = el('div', { className: 'pct' }, [el('div', { className: 'progress' }, [preenchido]), el('span', { textContent: m.percent + '%' })]);
+      const abrir = el('button', { type: 'button', className: 'small', textContent: 'Abrir', ariaLabel: 'Abrir ' + nomeMes(m.month, 'long') });
+      abrir.addEventListener('click', () => abrirMes(m.month));
+      let diff = '—';
+      if (m.diff !== null) diff = m.diff === 0 ? 'igual' : dur(Math.abs(m.diff)) + (m.diff > 0 ? ' a mais' : ' a menos');
+      return el('tr', null, [
+        nome, num(dur(m.regular)), num(dur(m.extra)), num(dur(m.worked)), num(dur(m.goal)),
+        el('td', { className: 'num' }, [pct]), saldo(m.balance), num(diff), el('td', { className: 'acao' }, [abrir]),
+      ]);
+    }));
+    $('compFoot').replaceChildren(el('tr', null, [
+      el('td', { textContent: 'Total de ' + view.year }), num(dur(ano.regular)), num(dur(ano.extra)), num(dur(ano.worked)), num(dur(ano.goal)),
+      num(ano.goal ? Math.round((ano.worked / ano.goal) * 100) + '%' : ''), saldo(ano.balance), el('td'), el('td'),
+    ]));
+  }
+
+  function abrirMes(month) {
+    view = { year: view.year, month };
+    irPara('registro');
+  }
+
+  // ---------- Telas ----------
+
+  const TITULOS = { registro: 'Registro', comparativo: 'Comparativo mensal', empresas: 'Empresas', config: 'Configurações' };
+
+  function irPara(nova) {
+    tela = nova;
+    render();
+    $('content').scrollTop = 0;
+  }
+
+  function mostrarTela() {
+    $('telaTitulo').textContent = TITULOS[tela];
+    for (const s of document.querySelectorAll('[data-tela]')) s.hidden = s.dataset.tela !== tela;
+    for (const b of document.querySelectorAll('[data-ir]')) {
+      if (b.dataset.ir === tela) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    }
+    // O comparativo navega por ano; as demais telas, por mês.
+    const porAno = tela === 'comparativo';
+    $('periodo').hidden = tela === 'config';
+    $('monthLabel').textContent = porAno ? String(view.year) : monthName();
+    $('prevMonth').setAttribute('aria-label', porAno ? 'Ano anterior' : 'Mês anterior');
+    $('nextMonth').setAttribute('aria-label', porAno ? 'Próximo ano' : 'Próximo mês');
+    $('todayBtn').textContent = porAno ? 'Ano atual' : tela === 'registro' ? 'Hoje' : 'Mês atual';
+  }
+
   // ---------- Mês e empresa ----------
 
   function monthName() {
@@ -519,7 +677,7 @@
 
   /** Redesenha tudo para a empresa ativa e o mês em exibição. */
   function render() {
-    $('monthLabel').textContent = monthName();
+    mostrarTela();
     const select = $('empresaSelect');
     select.replaceChildren(...state.empresas.map((e) => el('option', { value: e.id, textContent: e.nome })));
     const ativa = empresa();
@@ -533,10 +691,12 @@
     fillSettings();
     buildTable();
     refresh();
+    if (tela === 'comparativo') renderComparativo();
   }
 
   function shiftMonth(delta) {
-    const d = new Date(view.year, view.month - 1 + delta, 1);
+    const passo = tela === 'comparativo' ? delta * 12 : delta;
+    const d = new Date(view.year, view.month - 1 + passo, 1);
     view = { year: d.getFullYear(), month: d.getMonth() + 1 };
     render();
   }
@@ -551,6 +711,7 @@
 
   function fillSettings() {
     const e = empresa();
+    $('cfgTitulo').textContent = 'Metas e regras de ' + e.nome;
     $('cfgNome').value = e.nome;
     for (const [id, key] of CFG) $(id).value = H.formatDuration(e[key]);
     const especifica = e.metas[M.chaveMes(view.year, view.month)];
@@ -862,7 +1023,7 @@
     $('bloquearBtn').addEventListener('click', () => desktop.bloquear());
 
     const dialog = $('senhaDialog');
-    $('trocarSenhaBtn').hidden = false;
+    $('segurancaPanel').hidden = false;
     $('trocarSenhaBtn').addEventListener('click', () => {
       for (const id of ['senhaAtual', 'senhaNova', 'senhaConfirma']) $(id).value = '';
       $('senhaErro').textContent = '';
@@ -960,7 +1121,7 @@
     body.replaceChildren(...r.releases.map((rel) => {
       const data = rel.data ? ' — ' + new Date(rel.data).toLocaleDateString('pt-BR') : '';
       const instalada = rel.versao === H.VERSION ? ' (instalada)' : '';
-      const abrir = el('button', { type: 'button', textContent: 'Ver no GitHub' });
+      const abrir = el('button', { type: 'button', className: 'small', textContent: 'Ver no GitHub' });
       abrir.addEventListener('click', () => desktop.abrirRelease(rel.tag));
       return el('article', { className: 'release' }, [
         el('h3', { textContent: 'Versão ' + rel.versao + instalada + data }), ...notas(rel.notas), abrir,
@@ -995,8 +1156,10 @@
     view = { year: d.getFullYear(), month: d.getMonth() + 1 };
     render();
     const row = rows.get(todayISO());
-    if (row) row.tr.scrollIntoView({ block: 'center' });
+    if (row && tela === 'registro') row.tr.scrollIntoView({ block: 'center' });
   });
+  for (const b of document.querySelectorAll('[data-ir]')) b.addEventListener('click', () => irPara(b.dataset.ir));
+  $('todayLancar').addEventListener('click', () => openLancamentos(todayISO()));
   $('empresaSelect').addEventListener('change', () => selecionarEmpresa($('empresaSelect').value));
   $('novaEmpresaBtn').addEventListener('click', openEmpresaDialog);
   $('exportJson').addEventListener('click', exportJson);
@@ -1012,7 +1175,7 @@
     if (empresa() && !document.hidden && !document.body.classList.contains('locked')) refresh();
   }, 30000);
 
-  $('version').textContent = 'Registro de Horas v' + H.VERSION;
+  $('version').textContent = 'Versão ' + H.VERSION;
   $('storageHint').textContent = desktop
     ? 'Os registros ficam cifrados com a sua senha, somente neste computador, em ' + desktop.caminho +
       '. O backup exportado em JSON não é cifrado: guarde-o em local seguro.'

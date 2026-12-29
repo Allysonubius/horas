@@ -10,7 +10,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '2.6.0';
+  const VERSION = '2.7.0';
 
   const DEFAULT_SETTINGS = Object.freeze({
     metaMensal: 152 * 60, // 152:00
@@ -407,6 +407,60 @@
   }
 
   /**
+   * Comparativo dos meses de um ano.
+   * configFor(year, month) devolve as regras do mês, pois a meta pode variar.
+   * months[]: { month, registros, situacao, worked, regular, extra, goal, balance, percent, diff }.
+   * - `situacao`: 'fechado', 'andamento' (mês atual) ou 'futuro'.
+   * - `diff`: diferença para o mês anterior, só em mês fechado e quando os dois têm registros.
+   * Os totais consideram só os meses com registros; a média, só os já fechados (ou o atual, se for o único).
+   */
+  function summarizeYear(year, days, configFor, todayISO) {
+    const atual = todayISO.slice(0, 7);
+    const resumir = (y, m) => {
+      const sum = summarizeMonth(y, m, days, configFor(y, m), todayISO);
+      const chave = isoDate(y, m, 1).slice(0, 7);
+      return {
+        month: m,
+        registros: sum.perDay.some((p) => !p.empty || p.extra > 0),
+        situacao: chave < atual ? 'fechado' : chave === atual ? 'andamento' : 'futuro',
+        worked: sum.worked,
+        regular: sum.worked - sum.extraTotal,
+        extra: sum.extraTotal,
+        goal: sum.goal,
+        balance: sum.balance,
+        percent: sum.goal > 0 ? Math.round((sum.worked / sum.goal) * 100) : 100,
+        diff: null,
+      };
+    };
+    const months = [];
+    let anterior = resumir(year - 1, 12);
+    for (let m = 1; m <= 12; m++) {
+      const mes = resumir(year, m);
+      if (mes.registros && anterior.registros && mes.situacao === 'fechado') mes.diff = mes.worked - anterior.worked;
+      months.push(mes);
+      anterior = mes;
+    }
+
+    const ativos = months.filter((m) => m.registros);
+    const fechados = ativos.filter((m) => m.situacao === 'fechado');
+    const base = fechados.length ? fechados : ativos;
+    const soma = (lista, campo) => lista.reduce((acc, m) => acc + m[campo], 0);
+    return {
+      months,
+      ativos: ativos.length,
+      fechados: fechados.length,
+      metasAtingidas: ativos.filter((m) => m.worked >= m.goal).length,
+      worked: soma(ativos, 'worked'),
+      regular: soma(ativos, 'regular'),
+      extra: soma(ativos, 'extra'),
+      goal: soma(ativos, 'goal'),
+      balance: soma(ativos, 'balance'),
+      average: base.length ? Math.round(soma(base, 'worked') / base.length) : 0,
+      best: ativos.reduce((acc, m) => (m.worked > (acc ? acc.worked : 0) ? m : acc), null),
+    };
+  }
+
+  /**
    * Previsão de como o dia fecha, a partir do que já foi digitado.
    * Os horários ainda não informados são estimados para cumprir a jornada: almoço na metade da
    * jornada, com a duração padrão, e saída ao completar as horas do dia.
@@ -499,6 +553,7 @@
     evaluateDay,
     exitTimeFor,
     summarizeMonth,
+    summarizeYear,
     exitSuggestions,
     dayForecast,
   };

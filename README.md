@@ -18,7 +18,7 @@ O instalador não é assinado digitalmente, então o Windows SmartScreen pode ex
 
 A instalação manual só é necessária uma vez. A cada abertura, o aplicativo consulta a release mais recente deste repositório, baixa a nova versão em segundo plano e a instala ao ser fechado. Um aviso com o botão "Reiniciar e atualizar" permite aplicar na hora. Sem internet, a verificação é ignorada e o aplicativo abre normalmente.
 
-Em "Atualizações e releases", no fim da tela, dá para mudar esse comportamento: verificar também a cada 4 horas ou somente a pedido, e apenas ser avisado em vez de baixar e instalar. A mesma seção mostra o histórico de versões.
+Em **Configurações**, na seção "Atualizações e releases", dá para mudar esse comportamento: verificar também a cada 4 horas ou somente a pedido, e apenas ser avisado em vez de baixar e instalar. A mesma seção mostra o histórico de versões.
 
 Na primeira abertura:
 
@@ -28,9 +28,11 @@ Na primeira abertura:
 
 ## Funcionalidades
 
+- **Telas**: o menu lateral separa Registro (dia a dia do mês), Comparativo, Empresas (situação, metas e regras) e Configurações (backup, senha e atualizações).
+- **Comparativo mensal**: gráfico com as horas normais e extras de cada mês do ano frente à meta, tabela com saldo e diferença para o mês anterior, e o resumo do ano. Clicar em um mês abre os seus registros.
 - **Senha**: tela de senha ao abrir, botão "Bloquear", troca de senha e recuperação por código.
 - **Empresas**: cadastre quantas quiser, inclusive várias em sequência, e alterne entre elas. Cada uma guarda sua meta mensal, jornada diária, almoço padrão e registros.
-- **Visão geral**: com duas ou mais empresas, uma tabela mostra meta, horas trabalhadas, quanto falta e saldo de cada uma no mês, com o total.
+- **Visão geral**: na tela Empresas, uma tabela mostra meta, horas trabalhadas, quanto falta e saldo de cada uma no mês, com o total.
 - **Meta só de um mês**: ajuste a meta de um mês específico (por exemplo, o mês de entrada ou de saída da empresa) sem mudar a meta padrão.
 - **Registro diário**: entrada, saída para o almoço, retorno e saída. O almoço é opcional.
 - **Almoço**: a duração registrada aparece em cada dia e somada no mês, e não conta como hora trabalhada. Durante o almoço, o painel "Hoje" mostra o retorno previsto.
@@ -44,12 +46,12 @@ Na primeira abertura:
 - **Calendário destacado**: fins de semana, feriados e o dia de hoje aparecem em cores diferentes.
 - **Média necessária**: horas por dia útil restante para fechar a meta.
 - **Validação**: aponta horários fora de ordem ou incompletos em cada dia.
-- **Tipos de dia**: trabalho, feriado/folga (não conta) e abono/atestado (credita a jornada diária).
+- **Tipos de dia**: trabalho, folga (não conta) e abono, para atestados e faltas abonadas (credita a jornada diária).
 - **Backup**: exportação/importação em JSON (todas as empresas) e exportação do mês em CSV. Os arquivos exportados não são cifrados.
 
 ## Onde ficam os dados
 
-No aplicativo instalado, em `%APPDATA%\Registro de Horas\dados.json` (o caminho exato aparece no rodapé da seção "Empresa e metas"). A cada gravação, a versão anterior é mantida em `dados.json.bak`. Desinstalar o programa não apaga esses arquivos.
+No aplicativo instalado, em `%APPDATA%\Registro de Horas\dados.json` (o caminho exato aparece em Configurações). A cada gravação, a versão anterior é mantida em `dados.json.bak`. Desinstalar o programa não apaga esses arquivos.
 
 ### Como a senha protege os dados
 
@@ -75,7 +77,7 @@ Este repositório contém apenas código: nenhum registro de horas faz parte del
 | Dias úteis restantes | dias de segunda a sexta que não são feriado, de hoje em diante, ainda não concluídos e não marcados como folga/abono |
 | Projeção | trabalhado + dias úteis restantes × jornada diária |
 
-Feriados estaduais e municipais não são detectados: marque o dia como **Feriado/Folga**. Se a empresa não segue os feriados nacionais, desmarque a opção em "Empresa e metas". Jornadas que atravessam a meia-noite não são suportadas.
+Feriados estaduais e municipais não são detectados: marque o dia como **Folga**. Se a empresa não segue os feriados nacionais, desmarque a opção na tela Empresas. Jornadas que atravessam a meia-noite não são suportadas.
 
 ## Desenvolvimento
 

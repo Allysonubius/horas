@@ -10,7 +10,7 @@
 <body class="locked">
   <section id="auth" class="auth" hidden>
     <form id="authForm" class="auth-card" autocomplete="off">
-      <h1>Registro de Horas</h1>
+      <div class="brand"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Registro de Horas</div>
       <h2 id="authTitle"></h2>
       <p class="hint" id="authIntro"></p>
       <label id="authCodigoWrap">Código de recuperação
@@ -38,168 +38,259 @@
     </div>
   </section>
 
-  <header class="topbar">
-    <div class="brand">
-      <h1>Registro de Horas</h1>
-      <label class="company-pick">Empresa
-        <select id="empresaSelect"></select>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Registro de Horas</div>
+      <label class="company-pick"><span class="rotulo">Empresa</span>
+        <select id="empresaSelect" aria-label="Empresa"></select>
       </label>
-      <button id="novaEmpresaBtn" type="button">+ Nova empresa</button>
-    </div>
-    <nav class="month-nav" aria-label="Navegação de mês">
-      <button id="prevMonth" type="button" aria-label="Mês anterior">‹</button>
-      <strong id="monthLabel" aria-live="polite"></strong>
-      <button id="nextMonth" type="button" aria-label="Próximo mês">›</button>
-      <button id="todayBtn" type="button">Hoje</button>
-      <button id="bloquearBtn" type="button" hidden>Bloquear</button>
-    </nav>
-  </header>
+      <nav class="menu" aria-label="Telas">
+        <button type="button" data-ir="registro"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Registro</button>
+        <button type="button" data-ir="comparativo"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16V9"/></svg>Comparativo</button>
+        <button type="button" data-ir="empresas"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v15M14 10h4a1 1 0 0 1 1 1v9M3 20h18M8 8h3M8 12h3M8 16h3"/></svg>Empresas</button>
+        <button type="button" data-ir="config"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Configurações</button>
+      </nav>
+      <div class="side-foot">
+        <button id="bloquearBtn" type="button" class="small" hidden>Bloquear</button>
+        <span id="version"></span>
+        <span id="updateStatus"></span>
+      </div>
+    </aside>
 
-  <main id="content" hidden>
-    <section class="cards" aria-label="Resumo do mês">
-      <div class="card">
-        <span class="label">Trabalhado</span>
-        <span class="value" id="sumWorked">00:00</span>
-        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="progress">
-          <div id="progressBar"></div>
+    <main class="palco" id="content" hidden>
+      <div class="palco-in">
+        <header class="page-head">
+          <h1 id="telaTitulo"></h1>
+          <div class="period" id="periodo" role="group" aria-label="Período">
+            <button id="prevMonth" type="button" class="seta">‹</button>
+            <strong id="monthLabel" aria-live="polite"></strong>
+            <button id="nextMonth" type="button" class="seta">›</button>
+            <button id="todayBtn" type="button" class="small">Hoje</button>
+          </div>
+        </header>
+
+        <div class="tela" data-tela="registro">
+          <section class="painel pad today" id="todayPanel" hidden>
+            <div class="painel-head">
+              <h2 id="todayTitulo"></h2>
+              <button id="todayLancar" type="button" class="primary">Lançar horas de hoje</button>
+            </div>
+            <div id="todayBody" aria-live="polite"></div>
+          </section>
+
+          <section class="painel cards" aria-label="Resumo do mês">
+            <div class="card">
+              <span class="label">Trabalhado</span>
+              <span class="value" id="sumWorked">00:00</span>
+              <div class="progress" role="progressbar" aria-label="Meta do mês" aria-valuemin="0" aria-valuemax="100" id="progress">
+                <div id="progressBar"></div>
+              </div>
+              <span class="hint" id="sumGoal"></span>
+            </div>
+            <div class="card">
+              <span class="label">Faltam para a meta</span>
+              <span class="value" id="sumMissing">00:00</span>
+              <span class="hint" id="sumRemaining"></span>
+            </div>
+            <div class="card">
+              <span class="label">Saldo do mês</span>
+              <span class="value" id="sumBalance">00:00</span>
+              <span class="hint" id="sumBalanceHint"></span>
+            </div>
+            <div class="card">
+              <span class="label">Projeção de fechamento</span>
+              <span class="value" id="sumProjected">00:00</span>
+              <span class="hint" id="sumProjectedHint"></span>
+            </div>
+          </section>
+
+          <section class="painel table-wrap">
+            <div class="painel-head">
+              <h2>Dias do mês</h2>
+              <p class="legend">
+                <span><i class="swatch sw-weekend"></i>Fim de semana</span>
+                <span><i class="swatch sw-holiday"></i>Feriado</span>
+                <span><i class="swatch sw-today"></i>Hoje</span>
+              </p>
+              <button id="exportCsv" type="button" class="small">Exportar mês (CSV)</button>
+            </div>
+            <table id="daysTable">
+              <thead>
+                <tr>
+                  <th>Dia</th>
+                  <th>Tipo</th>
+                  <th>Lançamentos</th>
+                  <th>Entrada</th>
+                  <th>Almoço</th>
+                  <th>Retorno</th>
+                  <th>Saída</th>
+                  <th class="num">Pausas</th>
+                  <th class="num">Extras</th>
+                  <th class="num">Total</th>
+                  <th class="num">Saldo</th>
+                  <th>Observação</th>
+                </tr>
+              </thead>
+              <tbody id="daysBody"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="7">Total do mês</td>
+                  <td class="num" id="ftLunch"></td>
+                  <td class="num" id="ftExtra"></td>
+                  <td class="num" id="ftTotal"></td>
+                  <td class="num" id="ftBalance"></td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
         </div>
-        <span class="hint" id="sumGoal"></span>
-      </div>
-      <div class="card">
-        <span class="label">Faltam para a meta</span>
-        <span class="value" id="sumMissing">00:00</span>
-        <span class="hint" id="sumRemaining"></span>
-      </div>
-      <div class="card">
-        <span class="label">Saldo (banco) do mês</span>
-        <span class="value" id="sumBalance">00:00</span>
-        <span class="hint" id="sumBalanceHint"></span>
-      </div>
-      <div class="card">
-        <span class="label">Projeção de fechamento</span>
-        <span class="value" id="sumProjected">00:00</span>
-        <span class="hint" id="sumProjectedHint"></span>
-      </div>
-    </section>
 
-    <section class="today" id="todayPanel" hidden aria-live="polite">
-      <h2>Hoje</h2>
-      <div id="todayBody"></div>
-    </section>
+        <div class="tela" data-tela="comparativo" hidden>
+          <p class="painel vazio-msg" id="compVazio" hidden></p>
+          <div class="tela" id="compConteudo">
+            <section class="painel cards" id="compCards" aria-label="Resumo do ano"></section>
+            <section class="painel pad">
+              <h2>Horas feitas em cada mês</h2>
+              <div class="chart" id="compChart">
+                <p class="legend">
+                  <span><i class="swatch sw-normal"></i>Horas normais</span>
+                  <span><i class="swatch sw-extra"></i>Horas extras</span>
+                  <span><i class="traco"></i><span id="compMetaLegenda"></span></span>
+                </p>
+                <div class="plot" id="compPlot"></div>
+                <div class="dica" id="compDica" role="status" hidden></div>
+              </div>
+            </section>
+            <section class="painel table-wrap">
+              <div class="painel-head"><h2>Mês a mês</h2></div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mês</th>
+                    <th class="num">Normais</th>
+                    <th class="num">Extras</th>
+                    <th class="num">Total</th>
+                    <th class="num">Meta</th>
+                    <th class="num">Da meta</th>
+                    <th class="num">Saldo</th>
+                    <th class="num">Em relação ao mês anterior</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="compBody"></tbody>
+                <tfoot id="compFoot"></tfoot>
+              </table>
+            </section>
+          </div>
+        </div>
 
-    <section class="table-wrap">
-      <p class="legend">
-        <span class="swatch sw-weekend"></span> Fim de semana
-        <span class="swatch sw-holiday"></span> Feriado
-        <span class="swatch sw-today"></span> Hoje
-      </p>
-      <table id="daysTable">
-        <thead>
-          <tr>
-            <th>Dia</th>
-            <th>Tipo</th>
-            <th>Lançamentos</th>
-            <th>Entrada</th>
-            <th>Saída almoço</th>
-            <th>Retorno</th>
-            <th>Saída</th>
-            <th>Pausas</th>
-            <th>Extras</th>
-            <th>Total</th>
-            <th>Saldo</th>
-            <th>Observação</th>
-          </tr>
-        </thead>
-        <tbody id="daysBody"></tbody>
-      </table>
-    </section>
+        <div class="tela" data-tela="empresas" hidden>
+          <section class="painel table-wrap" id="empresasPanel">
+            <div class="painel-head">
+              <h2>Situação no mês</h2>
+              <button id="novaEmpresaBtn" type="button" class="primary">Nova empresa</button>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Empresa</th>
+                  <th class="num">Meta do mês</th>
+                  <th class="num">Trabalhado</th>
+                  <th class="num">Extras</th>
+                  <th class="num">Faltam</th>
+                  <th class="num">Saldo</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="empresasBody"></tbody>
+              <tfoot id="empresasFoot"></tfoot>
+            </table>
+          </section>
 
-    <section class="table-wrap" id="empresasPanel" hidden>
-      <table>
-        <thead>
-          <tr>
-            <th>Empresa</th>
-            <th>Meta do mês</th>
-            <th>Trabalhado</th>
-            <th>Extras</th>
-            <th>Faltam</th>
-            <th>Saldo</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="empresasBody"></tbody>
-        <tfoot id="empresasFoot"></tfoot>
-      </table>
-    </section>
+          <section class="painel pad">
+            <h2 id="cfgTitulo"></h2>
+            <div class="settings-grid">
+              <label>Nome da empresa
+                <input id="cfgNome" type="text" maxlength="60">
+              </label>
+              <label>Meta mensal padrão (hh:mm)
+                <input id="cfgMeta" type="text" inputmode="numeric" placeholder="152:00">
+              </label>
+              <label>Jornada diária (hh:mm)
+                <input id="cfgJornada" type="text" inputmode="numeric" placeholder="08:00">
+              </label>
+              <label>Almoço padrão (hh:mm)
+                <input id="cfgAlmoco" type="text" inputmode="numeric" placeholder="01:00">
+              </label>
+              <label><span id="cfgMetaMesLabel">Meta só deste mês (hh:mm)</span>
+                <input id="cfgMetaMes" type="text" inputmode="numeric" placeholder="usa a meta padrão">
+              </label>
+            </div>
+            <p class="hint">Use a meta só do mês quando ele for parcial, por exemplo ao entrar ou sair da empresa. Em branco, vale a meta padrão.</p>
+            <div class="checks">
+              <label class="check"><input id="cfgFeriados" type="checkbox"> Considerar feriados nacionais automaticamente</label>
+              <label class="check"><input id="cfgFacultativos" type="checkbox"> Incluir pontos facultativos (Carnaval e Corpus Christi)</label>
+            </div>
+            <p class="hint">Feriados não contam como dia útil na meta. Os estaduais e municipais não são detectados: marque o dia como "Folga".</p>
+            <p class="erro" id="cfgError" role="alert"></p>
+            <div class="actions">
+              <button id="excluirEmpresa" type="button" class="danger">Excluir esta empresa</button>
+            </div>
+          </section>
+        </div>
 
-    <section class="settings">
-      <h2>Empresa e metas</h2>
-      <div class="settings-grid">
-        <label>Nome da empresa
-          <input id="cfgNome" type="text" maxlength="60">
-        </label>
-        <label>Meta mensal padrão (hh:mm)
-          <input id="cfgMeta" type="text" inputmode="numeric" placeholder="152:00">
-        </label>
-        <label>Jornada diária (hh:mm)
-          <input id="cfgJornada" type="text" inputmode="numeric" placeholder="08:00">
-        </label>
-        <label>Almoço padrão (hh:mm)
-          <input id="cfgAlmoco" type="text" inputmode="numeric" placeholder="01:00">
-        </label>
-        <label><span id="cfgMetaMesLabel">Meta só deste mês (hh:mm)</span>
-          <input id="cfgMetaMes" type="text" inputmode="numeric" placeholder="usa a meta padrão">
-        </label>
-      </div>
-      <div class="checks">
-        <label class="check"><input id="cfgFeriados" type="checkbox"> Considerar feriados nacionais automaticamente</label>
-        <label class="check"><input id="cfgFacultativos" type="checkbox"> Incluir pontos facultativos (Carnaval e Corpus Christi)</label>
-      </div>
-      <p class="hint">Feriados não contam como dia útil na meta. Feriados estaduais e municipais não são detectados: marque o dia como "Feriado/Folga".</p>
-      <p class="hint">Use "Meta só deste mês" quando o mês for parcial, por exemplo ao entrar ou sair da empresa. Deixe em branco para usar a meta padrão.</p>
-      <p class="hint" id="cfgError" role="alert"></p>
-      <div class="actions">
-        <button id="exportJson" type="button">Exportar backup (JSON)</button>
-        <button id="importJson" type="button">Importar backup</button>
-        <button id="exportCsv" type="button">Exportar mês (CSV)</button>
-        <button id="trocarSenhaBtn" type="button" hidden>Alterar senha</button>
-        <button id="excluirEmpresa" type="button" class="danger">Excluir esta empresa</button>
-        <input id="importFile" type="file" accept="application/json,.json" hidden>
-      </div>
-      <p class="hint" id="storageHint"></p>
-    </section>
+        <div class="tela" data-tela="config" hidden>
+          <section class="painel pad">
+            <h2>Backup</h2>
+            <p class="hint" id="storageHint"></p>
+            <div class="actions">
+              <button id="exportJson" type="button">Exportar backup (JSON)</button>
+              <button id="importJson" type="button">Importar backup</button>
+              <input id="importFile" type="file" accept="application/json,.json" hidden>
+            </div>
+          </section>
 
-    <section class="settings" id="updatePanel" hidden>
-      <h2>Atualizações e releases</h2>
-      <p class="update-now">
-        <span>Versão instalada: <b id="upVersao"></b></span>
-        <span id="upStatus" role="status"></span>
-      </p>
-      <div class="settings-grid">
-        <label>Verificar atualizações
-          <select id="upVerificar">
-            <option value="abrir">Ao abrir o aplicativo</option>
-            <option value="periodico">Ao abrir e a cada 4 horas</option>
-            <option value="manual">Somente quando eu pedir</option>
-          </select>
-        </label>
+          <section class="painel pad" id="segurancaPanel" hidden>
+            <h2>Senha</h2>
+            <p class="hint">A senha é pedida sempre que o aplicativo abre. Ao trocá-la, o código de recuperação continua o mesmo.</p>
+            <div class="actions">
+              <button id="trocarSenhaBtn" type="button">Alterar senha</button>
+            </div>
+          </section>
+
+          <section class="painel pad" id="updatePanel" hidden>
+            <h2>Atualizações e releases</h2>
+            <p class="update-now">
+              <span>Versão instalada: <b id="upVersao"></b></span>
+              <span id="upStatus" role="status"></span>
+            </p>
+            <div class="settings-grid">
+              <label>Verificar atualizações
+                <select id="upVerificar">
+                  <option value="abrir">Ao abrir o aplicativo</option>
+                  <option value="periodico">Ao abrir e a cada 4 horas</option>
+                  <option value="manual">Somente quando eu pedir</option>
+                </select>
+              </label>
+            </div>
+            <label class="check"><input id="upAutomatico" type="checkbox"> Baixar e instalar novas versões automaticamente</label>
+            <p class="hint">Desmarcado, o aplicativo só avisa que há uma versão nova e espera você mandar baixar.</p>
+            <p class="erro" id="upErro" role="alert"></p>
+            <div class="actions">
+              <button id="upVerificarBtn" type="button">Verificar agora</button>
+              <button id="upBaixarBtn" type="button" class="primary" hidden></button>
+              <button id="upInstalarBtn" type="button" class="primary" hidden>Reiniciar e atualizar</button>
+            </div>
+            <details id="releases">
+              <summary>Histórico de versões</summary>
+              <div id="releasesBody"></div>
+            </details>
+          </section>
+        </div>
       </div>
-      <div class="checks">
-        <label class="check"><input id="upAutomatico" type="checkbox"> Baixar e instalar novas versões automaticamente</label>
-      </div>
-      <p class="hint">Desmarcado, o aplicativo só avisa que há uma versão nova e espera você mandar baixar.</p>
-      <p class="erro" id="upErro" role="alert"></p>
-      <div class="actions">
-        <button id="upVerificarBtn" type="button">Verificar agora</button>
-        <button id="upBaixarBtn" type="button" class="primary" hidden></button>
-        <button id="upInstalarBtn" type="button" class="primary" hidden>Reiniciar e atualizar</button>
-      </div>
-      <details id="releases">
-        <summary>Histórico de versões</summary>
-        <div id="releasesBody"></div>
-      </details>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <dialog id="empresaDialog">
     <form id="empresaForm" method="dialog">
@@ -268,11 +359,6 @@
     <span id="updateText"></span>
     <button id="updateBtn" type="button" class="primary">Reiniciar e atualizar</button>
   </div>
-
-  <footer>
-    <span id="version"></span>
-    <span id="updateStatus"></span>
-  </footer>
 
   <script src="js/calc.js"></script>
   <script src="js/model.js"></script>

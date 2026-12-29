@@ -3,6 +3,21 @@
 Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.7.0] - 2026-12-29
+
+### Adicionado
+
+- Tela "Comparativo": gráfico com as horas normais e extras de cada mês do ano frente à meta, e tabela com total, percentual da meta, saldo e diferença para o mês anterior. Clicar em um mês abre os seus registros.
+- Resumo do ano: total, média por mês, mês com mais horas e saldo.
+- Linha de total no fim da tabela de dias.
+
+### Alterado
+
+- Nova interface, com menu lateral e telas separadas: Registro, Comparativo, Empresas e Configurações.
+- O painel "Hoje" mostra os horários e totais em destaque, no lugar da lista de frases, e tem um botão para lançar as horas do dia.
+- Tabela de dias mais limpa: os campos só ganham moldura ao passar o mouse ou digitar, e o cabeçalho acompanha a rolagem.
+- Backup, senha e atualizações ficam em Configurações; metas e regras de cada empresa ficam em Empresas.
+
 ## [2.6.0] - 2026-12-29
 
 ### Adicionado

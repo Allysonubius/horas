@@ -273,3 +273,34 @@ test('várias entradas e saídas: previsão com lançamento aberto e em pausa', 
   const sum = H.summarizeMonth(2026, 11, { '2026-11-30': pausa }, S, '2026-11-30');
   assert.deepEqual([sum.remainingWorkdays, sum.projected, sum.balance], [1, 480, 0]);
 });
+
+test('comparativo do ano: totais, média, melhor mês e diferença entre meses', () => {
+  const dias = {
+    '2025-12-01': full('08:00', '12:00', '13:00', '17:00'), // 8h
+    '2026-01-05': full('08:00', '12:00', '13:00', '18:00'), // 9h
+    '2026-02-02': comExtras(DIA_8H, ['18:00', '20:00']), // 8h + 2h extras
+    '2026-04-01': DIA_8H, // março sem registros
+    '2026-05-04': DIA_8H, // mês atual
+    '2026-06-01': { obs: 'férias?' }, // observação não é registro
+  };
+  const metas = { 2: 600 };
+  const ano = H.summarizeYear(2026, dias, (y, m) => ({ ...S, metaMensal: metas[m] || S.metaMensal }), '2026-05-15');
+  const mes = (m) => ano.months[m - 1];
+  assert.equal(ano.months.length, 12);
+  assert.deepEqual([mes(1).worked, mes(1).diff, mes(1).situacao], [540, 60, 'fechado']); // compara com dezembro anterior
+  assert.deepEqual([mes(2).regular, mes(2).extra, mes(2).worked, mes(2).goal, mes(2).percent, mes(2).diff], [480, 120, 600, 600, 100, 60]);
+  assert.deepEqual([mes(3).registros, mes(4).diff], [false, null]);
+  assert.deepEqual([mes(5).situacao, mes(5).diff], ['andamento', null]); // mês incompleto não é comparado
+  assert.deepEqual([mes(6).registros, mes(6).situacao], [false, 'futuro']);
+  assert.deepEqual([ano.ativos, ano.fechados, ano.metasAtingidas], [4, 3, 1]);
+  assert.deepEqual([ano.worked, ano.extra, ano.balance], [540 + 600 + 960, 120, 180]);
+  assert.equal(ano.average, (540 + 600 + 480) / 3);
+  assert.equal(ano.best.month, 2);
+});
+
+test('comparativo do ano: sem registros e só com o mês atual', () => {
+  const conf = () => S;
+  const vazio = H.summarizeYear(2026, {}, conf, '2026-05-15');
+  assert.deepEqual([vazio.ativos, vazio.average, vazio.best, vazio.worked], [0, 0, null, 0]);
+  assert.equal(H.summarizeYear(2026, { '2026-05-04': DIA_8H }, conf, '2026-05-15').average, 480);
+});
