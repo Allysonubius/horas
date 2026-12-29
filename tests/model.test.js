@@ -133,3 +133,30 @@ test('lista única de lançamentos: separa o que vira o dia e preserva a jornada
   assert.deepEqual(M.listarLancamentos(folga), []);
   assert.deepEqual(M.aplicarLancamentos(folga, M.separarLancamentos(folga, [p('14:00', '16:00')])), { ...folga, extras: [p('14:00', '16:00')] });
 });
+
+test('resumo de extras: lista só os dias com hora extra, com horários e total', () => {
+  const e = M.novaEmpresa({ nome: 'Acme', dias: {
+    '2026-12-14': { entrada: '09:00', saida: '18:00' }, // 8h: não entra
+    '2026-12-15': { entrada: '09:00', saidaAlmoco: '12:00', retornoAlmoco: '13:00', saida: '19:30', obs: 'Implantação' },
+    '2026-12-17': { entrada: '09:00', saida: '20:00' },
+    '2026-12-19': { entrada: '09:00', saida: '12:00' },
+    '2026-12-22': { tipo: 'folga', extras: [{ inicio: '10:00', fim: '12:00' }] },
+    '2026-12-23': { entrada: '18:00', saida: '09:00' }, // com erro
+    '2026-12-25': { entrada: '09:00', saida: '13:00' },
+  } });
+  const r = M.resumoExtras(e, 2026, 12, '2026-12-29');
+  assert.equal(r.texto, [
+    'Horas extras de dezembro de 2026',
+    'Empresa: Acme',
+    '',
+    '15/12 (ter): 09:00 às 12:00, 13:00 às 19:30 = 01:30 extras (Implantação)',
+    '17/12 (qui): 09:00 às 20:00, com 01:00 de almoço = 02:00 extras',
+    '19/12 (sáb): 09:00 às 12:00 = 03:00 extras',
+    '22/12 (ter, folga): 10:00 às 12:00 = 02:00 extras',
+    '25/12 (sex, feriado): 09:00 às 13:00 = 04:00 extras',
+    '',
+    'Total: 12:30 de horas extras em 5 dias',
+  ].join('\n'));
+  assert.deepEqual([r.dias, r.total, r.pendentes], [5, 750, 1]);
+  assert.match(M.resumoExtras(e, 2026, 11, '2026-12-29').texto, /Nenhuma hora extra no mês\.$/);
+});

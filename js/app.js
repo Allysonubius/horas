@@ -957,6 +957,31 @@
     download('horas-' + M.chaveMes(view.year, view.month) + '.csv', csv, 'text/csv;charset=utf-8');
   }
 
+  // ---------- Resumo de horas extras em texto ----------
+
+  function openResumo() {
+    const r = M.resumoExtras(empresa(), view.year, view.month, todayISO());
+    $('resumoTexto').value = r.texto;
+    $('resumoAviso').textContent = r.pendentes
+      ? plural(r.pendentes, 'dia ficou de fora por estar em andamento ou com horário a corrigir.', 'dias ficaram de fora por estarem em andamento ou com horário a corrigir.') : '';
+    $('resumoStatus').textContent = '';
+    $('resumoDialog').showModal();
+    $('resumoCopiar').focus();
+  }
+
+  async function copiarResumo() {
+    const campo = $('resumoTexto');
+    let copiou = false;
+    try {
+      await navigator.clipboard.writeText(campo.value);
+      copiou = true;
+    } catch (err) {
+      campo.select();
+      copiou = document.execCommand('copy');
+    }
+    $('resumoStatus').textContent = copiou ? 'Copiado. Agora é só colar.' : 'Não foi possível copiar. Selecione o texto e use Ctrl+C.';
+  }
+
   // ---------- Senha (aplicativo instalado) ----------
 
   const MIN_SENHA = 6;
@@ -1185,6 +1210,9 @@
   $('novaEmpresaBtn').addEventListener('click', openEmpresaDialog);
   $('exportJson').addEventListener('click', exportJson);
   $('exportCsv').addEventListener('click', exportCsv);
+  $('resumoBtn').addEventListener('click', openResumo);
+  $('resumoCopiar').addEventListener('click', copiarResumo);
+  $('resumoTexto').addEventListener('input', () => { $('resumoStatus').textContent = ''; });
   $('importJson').addEventListener('click', () => $('importFile').click());
   $('importFile').addEventListener('change', (ev) => {
     if (ev.target.files[0]) importJson(ev.target.files[0]);

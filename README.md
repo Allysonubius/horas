@@ -39,6 +39,7 @@ Na primeira abertura:
 - **Resumo do mês**: trabalhado, quanto falta para a meta, saldo (banco) frente à jornada diária e projeção de fechamento.
 - **Várias entradas e saídas**: o botão da coluna "Lançamentos" abre uma janela para registrar quantas entradas e saídas o dia tiver (até 20). O tempo entre uma saída e a próxima entrada conta como pausa. Os campos da tabela continuam disponíveis para o dia simples, com um almoço.
 - **Horas extras**: automáticas. Tudo o que passa da jornada do dia conta como extra; em fins de semana, feriados e folgas, todo o tempo trabalhado. Os dias com hora extra aparecem em verde na tabela.
+- **Resumo de extras**: na tela Registro, gera um texto simples com os dias, horários e total de horas extras do mês, com botão para copiar e enviar para aprovação.
 - **Horário padrão**: cada empresa tem entrada, jornada e almoço (inicialmente 09:00 às 18:00, com 01:00 de almoço). Um botão na janela de lançamentos preenche o dia padrão.
 - **Almoço automático**: se o dia tem mais de 6 horas seguidas sem pausa registrada, o almoço padrão é descontado. Para registrar um dia sem almoço, informe a saída e o retorno no mesmo horário, ou desligue a opção na tela Empresas.
 - **Previsão do dia**: ao digitar a entrada, cada campo ainda vazio mostra o horário previsto (saída para o almoço, retorno e saída) para fechar a jornada, e a previsão se ajusta a cada horário informado. O painel "Hoje" mostra também as horas trabalhadas até agora e como o mês fica se o dia fechar como previsto.

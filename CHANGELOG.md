@@ -3,6 +3,12 @@
 Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.9.0] - 2026-12-29
+
+### Adicionado
+
+- Botão "Resumo de extras" na tela Registro: gera um texto simples com os dias que tiveram hora extra no mês, os horários, a observação de cada dia e o total, pronto para copiar e enviar para aprovação.
+
 ## [2.8.0] - 2026-12-29
 
 ### Adicionado

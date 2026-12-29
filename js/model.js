@@ -213,5 +213,38 @@
     };
   }
 
-  return { SCHEMA, FIELDS, MAX_NOME, MAX_OBS, MAX_PERIODOS, lancamentosDe, listarLancamentos, separarLancamentos, aplicarLancamentos, novaEmpresa, normalizar, empresaAtiva, chaveMes, configDoMes };
+  const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+  /**
+   * Resumo das horas extras do mês em texto simples, para enviar a quem aprova.
+   * Só entram dias encerrados e sem erro; `pendentes` conta os que ficaram de fora e merecem revisão.
+   */
+  function resumoExtras(empresa, year, month, todayISO) {
+    const sum = H.summarizeMonth(year, month, empresa.dias, configDoMes(empresa, year, month), todayISO);
+    const comErro = (p) => p.errors.length > 0 || p.extraErrors.length > 0;
+    const dias = sum.perDay.filter((p) => p.extra > 0 && p.complete && !comErro(p));
+    const pendentes = sum.perDay.filter((p) => comErro(p) || (p.extra > 0 && !p.complete)).length;
+    const total = dias.reduce((acc, p) => acc + p.extra, 0);
+    const doisDigitos = (n) => String(n).padStart(2, '0');
+
+    const linhas = dias.map((p) => {
+      const rec = empresa.dias[p.iso];
+      const motivo = p.feriado ? ', feriado' : p.tipo === H.TIPOS.FOLGA ? ', folga' : '';
+      const horarios = listarLancamentos(rec).map((l) => l.inicio + ' às ' + l.fim).join(', ');
+      return doisDigitos(p.day) + '/' + doisDigitos(month) + ' (' + SEMANA[H.weekday(year, month, p.day)] + motivo + '): ' + horarios +
+        (p.lunchAuto ? ', com ' + H.formatDuration(empresa.almocoPadrao) + ' de almoço' : '') +
+        ' = ' + H.formatDuration(p.extra) + ' extras' + (rec.obs ? ' (' + rec.obs + ')' : '');
+    });
+    const texto = [
+      'Horas extras de ' + MESES[month - 1] + ' de ' + year,
+      'Empresa: ' + empresa.nome,
+      '',
+      ...(linhas.length ? linhas : ['Nenhuma hora extra no mês.']),
+      ...(linhas.length ? ['', 'Total: ' + H.formatDuration(total) + ' de horas extras em ' + dias.length + (dias.length === 1 ? ' dia' : ' dias')] : []),
+    ].join('\n');
+    return { texto, dias: dias.length, total, pendentes };
+  }
+
+  return { SCHEMA, FIELDS, MAX_NOME, MAX_OBS, MAX_PERIODOS, lancamentosDe, listarLancamentos, separarLancamentos, aplicarLancamentos, novaEmpresa, normalizar, empresaAtiva, chaveMes, configDoMes, resumoExtras };
 });
