@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('../js/model.js');
+const H = require('../js/calc.js');
 
 test('entrada vazia ou inválida gera estado sem empresas', () => {
   for (const data of [null, undefined, 'x', 42, {}, { empresas: 'x' }]) {
@@ -109,4 +110,26 @@ test('lançamentos: ler e gravar de novo não altera o registro', () => {
     assert.deepEqual(M.aplicarLancamentos(rec, M.lancamentosDe(rec)), rec);
     assert.deepEqual(M.novaEmpresa({ dias: { '2026-11-03': rec } }).dias['2026-11-03'], rec);
   }
+});
+
+test('horário padrão e almoço automático: valores iniciais e inválidos', () => {
+  const e = M.novaEmpresa({});
+  assert.deepEqual([e.entradaPadrao, e.almocoAutomatico], [540, true]);
+  const f = M.novaEmpresa({ entradaPadrao: 1440, almocoAutomatico: false });
+  assert.deepEqual([f.entradaPadrao, f.almocoAutomatico], [540, false]);
+  assert.equal(M.configDoMes(M.novaEmpresa({ entradaPadrao: 0 }), 2026, 12).entradaPadrao, 0);
+});
+
+test('lista única de lançamentos: separa o que vira o dia e preserva a jornada em folga', () => {
+  const p = (inicio, fim) => ({ inicio, fim });
+  const antigo = { entrada: '09:00', saidaAlmoco: '12:00', retornoAlmoco: '13:00', saida: '18:00', extras: [p('19:00', '20:00'), p('22:00', '01:00')] };
+  const lista = M.listarLancamentos(antigo);
+  assert.deepEqual(lista, [p('09:00', '12:00'), p('13:00', '18:00'), p('19:00', '20:00'), p('22:00', '01:00')]);
+  const novo = M.aplicarLancamentos(antigo, M.separarLancamentos(antigo, lista));
+  assert.deepEqual(novo, { periodos: lista.slice(0, 3), extras: [p('22:00', '01:00')] });
+  assert.equal(H.evaluateDay(novo, H.DEFAULT_SETTINGS).minutes, H.evaluateDay(antigo, H.DEFAULT_SETTINGS).minutes);
+
+  const folga = { tipo: 'folga', entrada: '09:00', saida: '12:00' };
+  assert.deepEqual(M.listarLancamentos(folga), []);
+  assert.deepEqual(M.aplicarLancamentos(folga, M.separarLancamentos(folga, [p('14:00', '16:00')])), { ...folga, extras: [p('14:00', '16:00')] });
 });

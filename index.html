@@ -108,6 +108,7 @@
             <div class="painel-head">
               <h2>Dias do mês</h2>
               <p class="legend">
+                <span><i class="swatch sw-extra-dia"></i><span id="legendaExtra">Com hora extra</span></span>
                 <span><i class="swatch sw-weekend"></i>Fim de semana</span>
                 <span><i class="swatch sw-holiday"></i>Feriado</span>
                 <span><i class="swatch sw-today"></i>Hoje</span>
@@ -217,6 +218,9 @@
               <label>Meta mensal padrão (hh:mm)
                 <input id="cfgMeta" type="text" inputmode="numeric" placeholder="152:00">
               </label>
+              <label>Entrada
+                <input id="cfgEntrada" type="time">
+              </label>
               <label>Jornada diária (hh:mm)
                 <input id="cfgJornada" type="text" inputmode="numeric" placeholder="08:00">
               </label>
@@ -227,11 +231,14 @@
                 <input id="cfgMetaMes" type="text" inputmode="numeric" placeholder="usa a meta padrão">
               </label>
             </div>
+            <p id="cfgDia"></p>
             <p class="hint">Use a meta só do mês quando ele for parcial, por exemplo ao entrar ou sair da empresa. Em branco, vale a meta padrão.</p>
             <div class="checks">
+              <label class="check"><input id="cfgAlmocoAuto" type="checkbox"> Descontar o almoço quando ele não for registrado</label>
               <label class="check"><input id="cfgFeriados" type="checkbox"> Considerar feriados nacionais automaticamente</label>
               <label class="check"><input id="cfgFacultativos" type="checkbox"> Incluir pontos facultativos (Carnaval e Corpus Christi)</label>
             </div>
+            <p class="hint">O desconto vale para dias com mais de 6 horas seguidas, sem pausa registrada.</p>
             <p class="hint">Feriados não contam como dia útil na meta. Os estaduais e municipais não são detectados: marque o dia como "Folga".</p>
             <p class="erro" id="cfgError" role="alert"></p>
             <div class="actions">
@@ -323,7 +330,7 @@
       <div id="lancLista" class="lanc-lista"></div>
       <div class="actions">
         <button id="lancMaisNormal" type="button">+ Entrada e saída</button>
-        <button id="lancMaisExtra" type="button">+ Hora extra</button>
+        <button id="lancPadrao" type="button"></button>
       </div>
       <label class="check" id="lancPausaWrap"><input id="lancPausa" type="checkbox"> Estou em pausa, ainda volto neste dia</label>
       <p class="lanc-resumo" id="lancResumo" role="status"></p>

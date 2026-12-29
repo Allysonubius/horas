@@ -38,7 +38,9 @@ Na primeira abertura:
 - **Almoço**: a duração registrada aparece em cada dia e somada no mês, e não conta como hora trabalhada. Durante o almoço, o painel "Hoje" mostra o retorno previsto.
 - **Resumo do mês**: trabalhado, quanto falta para a meta, saldo (banco) frente à jornada diária e projeção de fechamento.
 - **Várias entradas e saídas**: o botão da coluna "Lançamentos" abre uma janela para registrar quantas entradas e saídas o dia tiver (até 20). O tempo entre uma saída e a próxima entrada conta como pausa. Os campos da tabela continuam disponíveis para o dia simples, com um almoço.
-- **Horas extras**: na mesma janela, marque o lançamento como "Hora extra". Vale para qualquer dia, inclusive folga, feriado e fim de semana.
+- **Horas extras**: automáticas. Tudo o que passa da jornada do dia conta como extra; em fins de semana, feriados e folgas, todo o tempo trabalhado. Os dias com hora extra aparecem em verde na tabela.
+- **Horário padrão**: cada empresa tem entrada, jornada e almoço (inicialmente 09:00 às 18:00, com 01:00 de almoço). Um botão na janela de lançamentos preenche o dia padrão.
+- **Almoço automático**: se o dia tem mais de 6 horas seguidas sem pausa registrada, o almoço padrão é descontado. Para registrar um dia sem almoço, informe a saída e o retorno no mesmo horário, ou desligue a opção na tela Empresas.
 - **Previsão do dia**: ao digitar a entrada, cada campo ainda vazio mostra o horário previsto (saída para o almoço, retorno e saída) para fechar a jornada, e a previsão se ajusta a cada horário informado. O painel "Hoje" mostra também as horas trabalhadas até agora e como o mês fica se o dia fechar como previsto.
 - **Painel "Hoje"**: com a entrada preenchida, mostra a saída para cumprir a jornada e a saída ajustada pelo saldo acumulado — mais cedo se o saldo é positivo, mais tarde se é negativo. Enquanto o retorno do almoço não é informado, considera o almoço padrão.
 - **Feriados**: os feriados nacionais do Brasil são identificados automaticamente, inclusive os móveis (Sexta-feira Santa), e não contam como dia útil na meta. Carnaval e Corpus Christi (pontos facultativos) podem ser incluídos por empresa.
@@ -70,14 +72,15 @@ Este repositório contém apenas código: nenhum registro de horas faz parte del
 | Item | Regra |
 | --- | --- |
 | Pausas | soma do tempo entre cada saída e a entrada seguinte |
-| Horas extras | soma dos períodos (fim menor que o início = terminou no dia seguinte) |
-| Total do dia | soma de (saída − entrada) de cada lançamento + horas extras |
+| Almoço automático | almoço padrão, em dia com um único período acima de 6 horas ou cujo primeiro período já cobre a jornada |
+| Horas extras | o que passa da jornada prevista (zero em fim de semana, feriado e folga) |
+| Total do dia | soma de (saída − entrada) de cada lançamento − almoço automático (saída menor que a entrada = terminou no dia seguinte) |
 | Saldo do dia | total − jornada diária (em fins de semana e feriados, tudo conta como extra) |
 | Faltam | meta do mês − trabalhado |
 | Dias úteis restantes | dias de segunda a sexta que não são feriado, de hoje em diante, ainda não concluídos e não marcados como folga/abono |
 | Projeção | trabalhado + dias úteis restantes × jornada diária |
 
-Feriados estaduais e municipais não são detectados: marque o dia como **Folga**. Se a empresa não segue os feriados nacionais, desmarque a opção na tela Empresas. Jornadas que atravessam a meia-noite não são suportadas.
+Feriados estaduais e municipais não são detectados: marque o dia como **Folga**. Se a empresa não segue os feriados nacionais, desmarque a opção na tela Empresas. Um período que atravessa a meia-noite deve ser registrado na janela de lançamentos e conta no dia em que começou.
 
 ## Desenvolvimento
 

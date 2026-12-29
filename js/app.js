@@ -117,16 +117,18 @@
       select.value = rec.tipo || H.TIPOS.TRABALHO;
       select.addEventListener('change', () => {
         setField(iso, 'tipo', select.value);
+        buildTable();
         refresh();
+        rows.get(iso).tr.querySelector('select').focus();
       });
       tr.append(el('td', null, [select]));
 
       // Dia com mais de duas entradas e saídas: a tabela mostra a primeira entrada e a última saída.
-      const { normais, extras: periodosExtras } = M.lancamentosDe(rec);
+      const { normais } = M.lancamentosDe(rec);
       const multi = !!rec.periodos;
       tr.classList.toggle('multi', multi);
       const valores = multi ? { entrada: normais[0].inicio, saida: normais[normais.length - 1].fim } : rec;
-      const quantos = normais.length + periodosExtras.length;
+      const quantos = M.listarLancamentos(rec).length;
       const lancar = el('button', { type: 'button', className: 'lanc-btn' + (quantos ? ' tem' : ''), textContent: quantos ? rotuloLanc(quantos) : '+ Lançar' });
       lancar.setAttribute('aria-label', 'Lançamentos do dia ' + d + (quantos ? ': ' + quantos : ''));
       lancar.addEventListener('click', () => openLancamentos(iso));
@@ -140,8 +142,7 @@
         input.addEventListener('input', () => {
           setField(iso, f, input.value);
           input.classList.toggle('vazio', !input.value);
-          const n = M.lancamentosDe(empresa().dias[iso]);
-          const total = n.normais.length + n.extras.length;
+          const total = M.listarLancamentos(empresa().dias[iso]).length;
           lancar.textContent = total ? rotuloLanc(total) : '+ Lançar';
           lancar.classList.toggle('tem', total > 0);
           refresh();
@@ -151,7 +152,7 @@
       }
 
       const lunch = el('td', { className: 'num' });
-      const extra = el('td', { className: 'num' });
+      const extra = el('td', { className: 'num extra' });
       const total = el('td', { className: 'num' });
       const balance = el('td', { className: 'num' });
       const obs = el('input', { type: 'text', value: rec.obs || '', maxLength: M.MAX_OBS, placeholder: 'Anotar', ariaLabel: 'Observação dia ' + d });
@@ -167,21 +168,25 @@
 
   // ---------- Lançamentos do dia (modal) ----------
 
-  let lanc = null; // { iso, itens: [{ extra, inicio, fim }] } enquanto o modal está aberto
+  let lanc = null; // { iso, itens: [{ inicio, fim }] } enquanto o modal está aberto
+
+  /** Saída do dia padrão: entrada + jornada + almoço. */
+  const saidaPadrao = (s) => s.entradaPadrao + s.jornadaDiaria + s.almocoPadrao;
 
   function openLancamentos(iso) {
     const rec = empresa().dias[iso] || {};
-    const { normais, extras, emPausa } = M.lancamentosDe(rec);
-    const trabalho = (rec.tipo || H.TIPOS.TRABALHO) === H.TIPOS.TRABALHO;
-    lanc = { iso, itens: [...normais.map((p) => ({ ...p, extra: false })), ...extras.map((p) => ({ ...p, extra: true }))] };
-    if (!lanc.itens.length) lanc.itens.push({ extra: !trabalho });
+    const s = config();
+    lanc = { iso, itens: M.listarLancamentos(rec).map((p) => ({ ...p })) };
+    if (!lanc.itens.length) lanc.itens.push({});
     const [y, m, d] = iso.split('-').map(Number);
     const data = new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     $('lancTitulo').textContent = 'Lançamentos de ' + data;
-    $('lancIntro').textContent = trabalho
-      ? 'Registre quantas entradas e saídas precisar. O tempo entre uma saída e a próxima entrada conta como pausa.'
-      : 'Este dia está marcado como folga ou abono: só as horas extras são somadas.';
-    $('lancPausa').checked = emPausa;
+    const expected = H.jornadaPrevista(iso, rec.tipo, s);
+    $('lancIntro').textContent = rec.tipo || !expected
+      ? 'Dia sem jornada prevista: tudo o que for lançado conta como hora extra.'
+      : 'Registre as entradas e saídas. O que passar de ' + H.formatDuration(expected) + ' conta como hora extra.';
+    $('lancPausa').checked = M.lancamentosDe(rec).emPausa;
+    $('lancPadrao').textContent = 'Usar ' + clock(s.entradaPadrao) + ' às ' + clock(saidaPadrao(s));
     desenharLancamentos();
     $('lancDialog').showModal();
     focarLancamento();
@@ -195,14 +200,6 @@
   function desenharLancamentos() {
     $('lancLista').replaceChildren(...lanc.itens.map((item, i) => {
       const n = 'lançamento ' + (i + 1);
-      const tipo = el('select', { ariaLabel: 'Tipo do ' + n }, [
-        el('option', { value: 'normal', textContent: 'Normal' }), el('option', { value: 'extra', textContent: 'Hora extra' }),
-      ]);
-      tipo.value = item.extra ? 'extra' : 'normal';
-      tipo.addEventListener('change', () => {
-        item.extra = tipo.value === 'extra';
-        resumirLancamentos();
-      });
       const campo = (chave, nome) => {
         const input = el('input', { type: 'time', value: item[chave] || '', ariaLabel: nome + ' do ' + n });
         input.addEventListener('input', () => {
@@ -217,14 +214,14 @@
         lanc.itens.splice(lanc.itens.indexOf(item), 1);
         desenharLancamentos();
       });
-      return el('div', { className: 'lanc-item' }, [tipo, 'Entrada', campo('inicio', 'Entrada'), 'Saída', campo('fim', 'Saída'), item.dur, remover]);
+      return el('div', { className: 'lanc-item' }, ['Entrada', campo('inicio', 'Entrada'), 'Saída', campo('fim', 'Saída'), item.dur, remover]);
     }));
     resumirLancamentos();
   }
 
   function rascunhoLancamentos() {
-    const separar = (extra) => lanc.itens.filter((x) => x.extra === extra && (x.inicio || x.fim)).map(({ inicio, fim }) => ({ inicio, fim }));
-    return { normais: separar(false), extras: separar(true), emPausa: $('lancPausa').checked };
+    const lista = lanc.itens.filter((x) => x.inicio || x.fim).map(({ inicio, fim }) => ({ inicio, fim }));
+    return { ...M.separarLancamentos(empresa().dias[lanc.iso], lista), emPausa: $('lancPausa').checked };
   }
 
   /** Atualiza durações, total e avisos do modal. Retorna as mensagens de erro. */
@@ -233,43 +230,46 @@
     for (const item of lanc.itens) {
       const a = H.parseTime(item.inicio);
       let b = H.parseTime(item.fim);
-      if (item.extra && a !== null && b !== null && b < a) b += 24 * 60; // extra que termina no dia seguinte
+      if (a !== null && b !== null && b < a) b += 24 * 60; // termina no dia seguinte
       item.dur.textContent = a !== null && b !== null && b > a ? H.formatDuration(b - a) : '';
     }
-    const porInicio = [...r.normais].sort((a, b) => (a.inicio || a.fim).localeCompare(b.inicio || b.fim));
-    const ultimo = porInicio[porInicio.length - 1];
-    $('lancPausaWrap').hidden = !ultimo || !ultimo.fim;
-
     const rec = empresa().dias[lanc.iso] || {};
     const s = config();
-    const teste = { tipo: rec.tipo, periodos: r.normais, extras: r.extras, emPausa: r.emPausa };
-    const ev = H.evaluateDay(teste, s);
+    const porInicio = [...r.normais].sort((a, b) => (a.inicio || a.fim).localeCompare(b.inicio || b.fim));
+    const ultimo = porInicio[porInicio.length - 1];
+    $('lancPausaWrap').hidden = !!rec.tipo || !ultimo || !ultimo.fim;
+    // O dia padrão depende do desconto automático, pois não informa a hora do almoço.
+    $('lancPadrao').hidden = !!rec.tipo || !s.almocoAutomatico || saidaPadrao(s) >= 24 * 60 || lanc.itens.some((x) => x.inicio || x.fim);
+
+    const ev = H.evaluateDay({ tipo: rec.tipo, periodos: r.normais, extras: r.extras, emPausa: r.emPausa }, s);
     const erros = [...ev.errors, ...ev.extraErrors];
+    if (lanc.itens.length > M.MAX_PERIODOS) erros.push('O limite é de ' + M.MAX_PERIODOS + ' lançamentos por dia.');
+    const extra = H.horasExtras(ev, rec.tipo, H.jornadaPrevista(lanc.iso, rec.tipo, s));
     const partes = ['Total ' + H.formatDuration(ev.minutes)];
-    if (ev.extra) partes.push('normais ' + H.formatDuration(ev.regular), 'extras ' + H.formatDuration(ev.extra));
-    if (ev.lunch) partes.push('pausas ' + H.formatDuration(ev.lunch));
+    if (extra) partes.push('horas extras ' + H.formatDuration(extra));
+    if (ev.lunch) partes.push('pausas ' + H.formatDuration(ev.lunch) + (ev.lunchAuto ? ' (almoço descontado)' : ''));
     if (!ev.errors.length && !ev.empty && !ev.complete) {
       const fc = H.dayForecast(M.aplicarLancamentos({ tipo: rec.tipo }, r), s, lanc.iso === todayISO() ? nowMinutes() : null);
       if (fc) partes.push('saída prevista ' + clock(fc.saida));
     }
     $('lancResumo').textContent = partes.join(' · ');
     $('lancErro').textContent = erros.join(' ');
-    for (const id of ['lancMaisNormal', 'lancMaisExtra']) {
-      $(id).disabled = lanc.itens.filter((x) => x.extra === (id === 'lancMaisExtra')).length >= M.MAX_PERIODOS;
-    }
+    $('lancMaisNormal').disabled = lanc.itens.length >= M.MAX_PERIODOS;
     return erros;
   }
 
   function bindLancamentos() {
-    for (const [id, extra] of [['lancMaisNormal', false], ['lancMaisExtra', true]]) {
-      $(id).addEventListener('click', () => {
-        lanc.itens.push({ extra });
-        desenharLancamentos();
-        const campos = $('lancLista').lastElementChild.querySelectorAll('input');
-        campos[0].focus();
-        $('lancLista').lastElementChild.scrollIntoView({ block: 'nearest' });
-      });
-    }
+    $('lancMaisNormal').addEventListener('click', () => {
+      lanc.itens.push({});
+      desenharLancamentos();
+      $('lancLista').lastElementChild.querySelector('input').focus();
+      $('lancLista').lastElementChild.scrollIntoView({ block: 'nearest' });
+    });
+    $('lancPadrao').addEventListener('click', () => {
+      const s = config();
+      lanc.itens = [{ inicio: H.formatClock(s.entradaPadrao), fim: H.formatClock(saidaPadrao(s)) }];
+      desenharLancamentos();
+    });
     $('lancPausa').addEventListener('change', resumirLancamentos);
     $('lancCancelar').addEventListener('click', () => $('lancDialog').close());
     $('lancForm').addEventListener('submit', (ev) => {
@@ -330,7 +330,9 @@
       const rec = dias[p.iso] || {};
       r.tr.classList.toggle('off', p.tipo !== H.TIPOS.TRABALHO);
       r.lunch.textContent = p.lunch ? H.formatDuration(p.lunch) : '';
-      r.extra.textContent = p.extra ? H.formatDuration(p.extra) : '';
+      if (p.lunchAuto) r.lunch.append(el('small', { className: 'auto', textContent: 'automático', title: 'Almoço descontado porque não foi registrado' }));
+      r.extra.replaceChildren(...(p.extra ? [el('b', { textContent: H.formatDuration(p.extra) })] : []));
+      r.tr.classList.toggle('com-extra', p.extra > 0);
       r.total.textContent = p.empty && !p.extra ? '' : H.formatDuration(p.minutes);
       r.balance.className = 'num';
       if (p.balance === null) r.balance.textContent = '';
@@ -348,9 +350,9 @@
       } else if (fc) {
         msg = 'Previsão do dia: ' + forecastText(fc) +
           (fc.ateAgora !== null ? ' · trabalhado até agora ' + H.formatDuration(fc.ateAgora) : '') +
-          (p.extra ? ' · mais ' + H.formatDuration(p.extra) + ' de extras' : '');
+          (p.extra ? ' · horas extras ' + H.formatDuration(p.extra) : '');
       } else if (p.extraPending) {
-        msg = 'Hora extra em andamento: informe o fim para somar ao dia.';
+        msg = 'Lançamento em andamento: informe a saída para somar ao dia.';
       }
       r.msgCell.textContent = msg;
       r.msgRow.classList.toggle('info', !!msg && !erros.length);
@@ -363,6 +365,8 @@
     $('progressBar').style.width = pct + '%';
     $('progress').setAttribute('aria-valuenow', String(pct));
     $('sumGoal').textContent = pct + '% da meta de ' + H.formatDuration(sum.goal);
+    const comExtra = sum.perDay.filter((p) => p.extra > 0).length;
+    $('legendaExtra').textContent = 'Com hora extra' + (comExtra ? ' (' + plural(comExtra, 'dia', 'dias') + ')' : '');
     $('ftLunch').textContent = H.formatDuration(sum.lunchTotal);
     $('ftExtra').textContent = H.formatDuration(sum.extraTotal);
     $('ftTotal').textContent = H.formatDuration(sum.worked);
@@ -432,12 +436,14 @@
       fig('Total do dia', dur(p.minutes), 'dia concluído');
       fig('Saldo do dia', dur(p.balance, true), '', p.balance > 0 ? 'pos' : p.balance < 0 ? 'neg' : '');
       figExtra();
-      if (p.expected && p.regular < s.jornadaDiaria) {
+      if (p.expected && p.minutes < s.jornadaDiaria) {
         note('Se ainda vai voltar hoje, abra os lançamentos e adicione a próxima entrada ou marque que está em pausa.');
       }
     } else if (p.empty) {
       figExtra();
-      note('Registre a entrada para ver o horário de saída previsto.');
+      note(p.expected
+        ? 'Seu horário: ' + clock(s.entradaPadrao) + ' às ' + clock(saidaPadrao(s)) + ', com ' + dur(s.almocoPadrao) + ' de almoço. Registre a entrada para acompanhar o dia.'
+        : 'Sem jornada prevista: o que for trabalhado hoje conta como hora extra.');
     } else {
       const sug = H.exitSuggestions(rec, sum.balance, s, nowMinutes());
       const fc = H.dayForecast(rec, s, nowMinutes());
@@ -461,7 +467,7 @@
         note('Almoço previsto das ' + clock(fc.saidaAlmoco) + ' às ' + clock(fc.retornoAlmoco) + '.');
       }
     }
-    if (p.extraErrors.length) note('Há hora extra de hoje com horário a corrigir; ela não foi somada.');
+    if (p.extraErrors.length) note('Há um lançamento de hoje com horário a corrigir; ele não foi somado.');
 
     const partes = [];
     if (figs.length) partes.push(el('div', { className: 'figs' }, figs));
@@ -717,6 +723,10 @@
     const especifica = e.metas[M.chaveMes(view.year, view.month)];
     $('cfgMetaMes').value = especifica === undefined ? '' : H.formatDuration(especifica);
     $('cfgMetaMesLabel').textContent = 'Meta só de ' + monthName().toLowerCase() + ' (hh:mm)';
+    $('cfgEntrada').value = H.formatClock(e.entradaPadrao);
+    $('cfgDia').textContent = 'Dia padrão: ' + clock(e.entradaPadrao) + ' às ' + clock(saidaPadrao(e)) + ', com ' +
+      H.formatDuration(e.almocoPadrao) + ' de almoço. Acima de ' + H.formatDuration(e.jornadaDiaria) + ' é hora extra.';
+    $('cfgAlmocoAuto').checked = e.almocoAutomatico;
     $('cfgFeriados').checked = e.feriadosNacionais;
     $('cfgFacultativos').checked = e.pontosFacultativos;
     $('cfgFacultativos').disabled = !e.feriadosNacionais;
@@ -750,6 +760,18 @@
       });
     }
 
+    $('cfgEntrada').addEventListener('change', () => {
+      const minutes = H.parseTime($('cfgEntrada').value);
+      if (minutes === null) {
+        $('cfgError').textContent = 'Entrada: informe um horário válido.';
+        return;
+      }
+      empresa().entradaPadrao = minutes;
+      save();
+      fillSettings();
+      refresh();
+    });
+
     $('cfgMetaMes').addEventListener('change', () => {
       const text = $('cfgMetaMes').value.trim();
       const chave = M.chaveMes(view.year, view.month);
@@ -768,7 +790,7 @@
       refresh();
     });
 
-    for (const [id, key] of [['cfgFeriados', 'feriadosNacionais'], ['cfgFacultativos', 'pontosFacultativos']]) {
+    for (const [id, key] of [['cfgAlmocoAuto', 'almocoAutomatico'], ['cfgFeriados', 'feriadosNacionais'], ['cfgFacultativos', 'pontosFacultativos']]) {
       $(id).addEventListener('change', () => {
         empresa()[key] = $(id).checked;
         save();
@@ -912,25 +934,24 @@
     const e = empresa();
     const sum = H.summarizeMonth(view.year, view.month, e.dias, config(), todayISO());
     const quote = (v) => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
-    const lines = [['Data', 'Tipo', 'Entrada', 'Saída almoço', 'Retorno', 'Saída', 'Lançamentos', 'Pausas', 'Extras', 'Períodos extras', 'Total', 'Saldo', 'Observação']];
+    const lines = [['Data', 'Tipo', 'Entrada', 'Saída almoço', 'Retorno', 'Saída', 'Lançamentos', 'Pausas', 'Extras', 'Total', 'Saldo', 'Observação']];
     const listar = (l) => l.map((x) => (x.inicio || '?') + ' às ' + (x.fim || '?')).join(', ');
     for (const p of sum.perDay) {
       const rec = e.dias[p.iso] || {};
-      const { normais, extras } = M.lancamentosDe(rec);
+      const { normais } = M.lancamentosDe(rec);
       const multi = !!rec.periodos;
       lines.push([
         p.iso, p.tipo, multi ? normais[0].inicio : rec.entrada, rec.saidaAlmoco, rec.retornoAlmoco,
         multi ? normais[normais.length - 1].fim : rec.saida,
-        listar(normais),
+        listar(M.listarLancamentos(rec)),
         p.lunch ? H.formatDuration(p.lunch) : '',
         p.extra ? H.formatDuration(p.extra) : '',
-        listar(extras),
         p.empty && !p.extra ? '' : H.formatDuration(p.minutes),
         p.balance === null ? '' : H.formatDuration(p.balance, true),
         rec.obs,
       ]);
     }
-    lines.push(['Total', e.nome, '', '', '', '', '', H.formatDuration(sum.lunchTotal), H.formatDuration(sum.extraTotal), '', H.formatDuration(sum.worked), H.formatDuration(sum.balance, true),
+    lines.push(['Total', e.nome, '', '', '', '', '', H.formatDuration(sum.lunchTotal), H.formatDuration(sum.extraTotal), H.formatDuration(sum.worked), H.formatDuration(sum.balance, true),
       'Meta ' + H.formatDuration(sum.goal)]);
     const csv = '﻿' + lines.map((l) => l.map(quote).join(';')).join('\r\n');
     download('horas-' + M.chaveMes(view.year, view.month) + '.csv', csv, 'text/csv;charset=utf-8');

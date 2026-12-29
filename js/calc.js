@@ -10,11 +10,12 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '2.7.0';
+  const VERSION = '2.8.0';
 
   const DEFAULT_SETTINGS = Object.freeze({
     metaMensal: 152 * 60, // 152:00
     jornadaDiaria: 8 * 60, // 08:00
+    entradaPadrao: 9 * 60, // 09:00; a saída padrão é entrada + jornada + almoço (18:00)
     almocoPadrao: 60, // usado na previsão de saída enquanto o almoço não foi registrado
   });
 
@@ -25,6 +26,7 @@
   });
 
   const DIA = 24 * 60;
+  const SEM_PAUSA = 6 * 60; // acima disso, um período único indica almoço não registrado
   const MAX_EXTRA = 12 * 60; // período maior que isso indica erro de digitação
 
   /** "08:30" -> 510. Retorna null para vazio ou inválido. */
@@ -136,6 +138,8 @@
    * dos quatro horários, { periodos: [{ inicio, fim }], emPausa } para dias com várias entradas e saídas.
    * Retorna { minutes, regular, extra, lunch, complete, empty, errors[], extraErrors[], extraPending }.
    * - `minutes` = `regular` + `extra`; `complete`, `empty` e `errors` tratam só da jornada normal.
+   * - `extra` aqui são só os lançamentos gravados em `extras` (fora da jornada, como os que passam da
+   *   meia-noite). As horas extras do dia, acima da jornada, são apuradas em `horasExtras`.
    * - Um período extra inválido não é somado, mas não invalida o resto do dia.
    */
   function evaluateDay(rec, settings) {
@@ -161,6 +165,29 @@
     return lista.length ? lista : null;
   }
 
+  /**
+   * Almoço a descontar quando ele não foi registrado (com `almocoAutomatico`): o dia tem um único
+   * período de mais de 6 horas, ou o primeiro período já cobre a jornada inteira sem pausa.
+   */
+  function almocoNaoRegistrado(blocos, s) {
+    if (!s.almocoAutomatico || !blocos.length || blocos[0].fim === null) return 0;
+    const primeiro = blocos[0].fim - blocos[0].ini;
+    const faltou = blocos.length === 1 ? primeiro > SEM_PAUSA : primeiro >= Math.max(s.jornadaDiaria, SEM_PAUSA);
+    return faltou ? s.almocoPadrao : 0;
+  }
+
+  /** Jornada prevista para uma data: zero em fim de semana, feriado e folga. */
+  function jornadaPrevista(iso, tipo, s) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const livre = isWeekend(y, m, d) || !!(s.feriados && s.feriados[iso]);
+    return livre || tipo === TIPOS.FOLGA ? 0 : s.jornadaDiaria;
+  }
+
+  /** Horas extras do dia: tudo o que passa da jornada prevista. No abono, só o que foi lançado. */
+  function horasExtras(ev, tipo, expected) {
+    return tipo === TIPOS.ABONO ? ev.extra : Math.max(ev.minutes - expected, 0);
+  }
+
   const somaFechados = (lista) => lista.reduce((acc, p) => acc + (p.fim !== null ? p.fim - p.ini : 0), 0);
 
   /**
@@ -168,7 +195,7 @@
    * O tempo entre uma saída e a entrada seguinte é pausa (`lunch`) e não conta como trabalho.
    * Com `emPausa`, todos os lançamentos estão fechados, mas a pessoa ainda volta: o dia não encerrou.
    */
-  function evaluatePeriodos(lista, emPausa) {
+  function evaluatePeriodos(lista, emPausa, s) {
     const errors = [];
     let lunch = 0;
     lista.forEach((p, i) => {
@@ -190,16 +217,17 @@
     });
     if (errors.length) return { minutes: 0, lunch: 0, complete: false, empty: false, errors };
     const complete = lista[lista.length - 1].fim !== null && !emPausa;
-    return { minutes: somaFechados(lista), lunch, complete, empty: false, errors };
+    const auto = lista.length === 1 && !complete ? 0 : almocoNaoRegistrado(lista, s);
+    return { minutes: somaFechados(lista) - auto, lunch: lunch + auto, lunchAuto: auto > 0, complete, empty: false, errors };
   }
 
   /**
    * Como o dia fecha para somar `target` minutos: { retorno, saida, total }.
    * Em pausa, considera a volta agora (`nowMinutes`) ou, sem essa informação, logo após a última saída.
    */
-  function fecharPeriodos(lista, target, nowMinutes) {
+  function fecharPeriodos(lista, target, nowMinutes, s) {
     const ultimo = lista[lista.length - 1];
-    const feito = somaFechados(lista);
+    const feito = somaFechados(lista) - (lista.length > 1 ? almocoNaoRegistrado(lista, s) : 0);
     const falta = Math.max(target - feito, 0);
     if (ultimo.fim === null) return { retorno: null, saida: ultimo.ini + falta, total: feito + falta };
     if (!falta) return { retorno: null, saida: ultimo.fim, total: feito };
@@ -244,19 +272,19 @@
       let fim = parseTime(item && item.fim);
       if (ini === null && fim === null) continue;
       if (ini === null) {
-        errors.push('Hora extra até ' + item.fim + ': informe o início.');
+        errors.push('Saída ' + item.fim + ': informe a entrada.');
         continue;
       }
       if (fim === null) {
         pending = true;
         continue;
       }
-      const nome = 'Hora extra ' + item.inicio + ' às ' + item.fim + ': ';
+      const nome = 'Lançamento ' + item.inicio + ' às ' + item.fim + ': ';
       if (fim < ini) fim += DIA;
-      if (fim === ini) errors.push(nome + 'início e fim são iguais.');
+      if (fim === ini) errors.push(nome + 'entrada e saída são iguais.');
       else if (fim - ini > MAX_EXTRA) errors.push(nome + 'período de mais de 12 horas, confira os horários.');
-      else if (coincide(ocupado, ini, fim)) errors.push(nome + 'coincide com a jornada normal do dia.');
-      else if (coincide(aceitos, ini, fim)) errors.push(nome + 'coincide com outra hora extra.');
+      else if (coincide(ocupado, ini, fim)) errors.push(nome + 'coincide com outro lançamento do dia.');
+      else if (coincide(aceitos, ini, fim)) errors.push(nome + 'coincide com outro lançamento do dia.');
       else {
         aceitos.push([ini, fim]);
         minutes += fim - ini;
@@ -278,7 +306,7 @@
     if (tipo === TIPOS.ABONO) return { minutes: s.jornadaDiaria, lunch: 0, complete: true, empty: false, errors: [] };
 
     const periodos = periodosDe(r);
-    if (periodos) return evaluatePeriodos(periodos, r.emPausa === true);
+    if (periodos) return evaluatePeriodos(periodos, r.emPausa === true, s);
 
     const e = parseTime(r.entrada);
     const sa = parseTime(r.saidaAlmoco);
@@ -303,13 +331,15 @@
     if (errors.length) return { minutes: 0, lunch: 0, complete: false, empty: false, errors };
 
     // Almoço registrado (saída e retorno): não conta como hora trabalhada.
-    const lunch = sa !== null && ra !== null ? ra - sa : 0;
+    const blocos = sa === null ? [{ ini: e, fim: sd }] : ra === null ? [] : [{ ini: e, fim: sa }, { ini: ra, fim: sd }];
+    const auto = almocoNaoRegistrado(blocos, s);
+    const lunch = (sa !== null && ra !== null ? ra - sa : 0) + auto;
     if (sd === null) {
       // Dia em andamento: contabiliza apenas o período da manhã, se já encerrado.
-      const partial = sa !== null ? sa - e : 0;
-      return { minutes: partial, lunch, complete: false, empty: false, errors };
+      const partial = sa !== null ? sa - e - auto : 0;
+      return { minutes: partial, lunch, lunchAuto: auto > 0, complete: false, empty: false, errors };
     }
-    return { minutes: sd - e - lunch, lunch, complete: true, empty: false, errors };
+    return { minutes: sd - e - lunch, lunch, lunchAuto: auto > 0, complete: true, empty: false, errors };
   }
 
   /**
@@ -321,13 +351,13 @@
     const s = settings || DEFAULT_SETTINGS;
     const r = rec || {};
     const periodos = periodosDe(r);
-    if (periodos) return fecharPeriodos(periodos, targetMinutes, nowMinutes).saida;
+    if (periodos) return fecharPeriodos(periodos, targetMinutes, nowMinutes, s).saida;
     const e = parseTime(r.entrada);
     if (e === null) return null;
     const sa = parseTime(r.saidaAlmoco);
     const ra = parseTime(r.retornoAlmoco);
     let exit;
-    if (sa !== null && ra !== null) exit = ra + (targetMinutes - (sa - e));
+    if (sa !== null && ra !== null) exit = ra + (targetMinutes - (sa - e)) + almocoNaoRegistrado([{ ini: e, fim: sa }, {}], s);
     else if (sa !== null) exit = sa + s.almocoPadrao + (targetMinutes - (sa - e));
     else exit = e + s.almocoPadrao + targetMinutes;
     const floor = ra !== null ? ra : sa !== null ? sa : e;
@@ -361,31 +391,34 @@
       const feriado = (s.feriados && s.feriados[iso]) || null;
       const livre = weekend || !!feriado; // dia sem jornada prevista
       const ev = evaluateDay(rec, s);
-      const expected = livre || tipo === TIPOS.FOLGA ? 0 : s.jornadaDiaria;
+      const expected = jornadaPrevista(iso, tipo, s);
+      const extra = horasExtras(ev, tipo, expected);
+      // Dia só com lançamentos fora da jornada (por exemplo, noturno) também está encerrado.
+      const complete = ev.complete || (ev.empty && ev.extra > 0 && !ev.extraPending);
       let dayBalance = null;
 
       if (ev.errors.length || ev.extraErrors.length) invalidDays++;
       worked += ev.minutes;
       lunchTotal += ev.lunch;
-      extraTotal += ev.extra;
-      if (ev.complete && tipo !== TIPOS.FOLGA) {
+      extraTotal += extra;
+      if (complete && tipo !== TIPOS.FOLGA) {
         dayBalance = ev.minutes - expected;
         daysDone++;
-      } else if (ev.extra) {
-        dayBalance = ev.extra; // dia sem jornada concluída: a hora extra já entra no saldo
+      } else if (tipo === TIPOS.FOLGA && extra) {
+        dayBalance = extra; // trabalho em dia de folga
       }
       if (dayBalance !== null) balance += dayBalance;
-      const pending = !ev.complete && !livre && tipo === TIPOS.TRABALHO;
+      const pending = !complete && !livre && tipo === TIPOS.TRABALHO;
       if (pending && (!todayISO || iso >= todayISO)) remainingWorkdays++;
 
-      perDay.push({ iso, day: d, weekend, feriado, livre, tipo, expected, balance: dayBalance, ...ev });
+      perDay.push({ iso, day: d, weekend, feriado, livre, tipo, expected, balance: dayBalance, ...ev, complete, extra });
     }
 
     const missing = Math.max(s.metaMensal - worked, 0);
     const projected = worked + remainingWorkdays * s.jornadaDiaria;
-    // Horas da jornada do dia em andamento já contadas em `worked` não entram duas vezes na projeção.
-    const inProgress = perDay.filter((p) => !p.complete && !p.empty && !p.livre && p.tipo === TIPOS.TRABALHO
-      && (!todayISO || p.iso >= todayISO)).reduce((acc, p) => acc + p.regular, 0);
+    // Horas do dia em andamento, até o limite da jornada, já contadas em `worked` não entram duas vezes na projeção.
+    const inProgress = perDay.filter((p) => !p.complete && !p.livre && p.tipo === TIPOS.TRABALHO
+      && (!todayISO || p.iso >= todayISO)).reduce((acc, p) => acc + Math.min(p.minutes, s.jornadaDiaria), 0);
 
     return {
       worked,
@@ -473,9 +506,9 @@
     const periodos = periodosDe(r);
     if (periodos) {
       const ultimo = periodos[periodos.length - 1];
-      const ev = evaluatePeriodos(periodos, r.emPausa === true);
+      const ev = evaluatePeriodos(periodos, r.emPausa === true, s);
       if (ev.errors.length) return null;
-      const f = ev.complete ? { retorno: null, saida: ultimo.fim, total: ev.minutes } : fecharPeriodos(periodos, s.jornadaDiaria, nowMinutes);
+      const f = ev.complete ? { retorno: null, saida: ultimo.fim, total: ev.minutes } : fecharPeriodos(periodos, s.jornadaDiaria, nowMinutes, s);
       const correndo = ultimo.fim === null && typeof nowMinutes === 'number' ? Math.max(nowMinutes - ultimo.ini, 0) : 0;
       return {
         entrada: periodos[0].ini,
@@ -493,6 +526,8 @@
     const reg = { sa: parseTime(r.saidaAlmoco), ra: parseTime(r.retornoAlmoco), sd: parseTime(r.saida) };
     let { sa, ra, sd } = reg;
     const previsto = { saidaAlmoco: false, retornoAlmoco: false, saida: false };
+    const blocos = sa === null ? [{ ini: e, fim: sd }] : ra === null ? [] : [{ ini: e, fim: sa }, { ini: ra, fim: sd }];
+    const auto = almocoNaoRegistrado(blocos, s);
 
     if (sd === null) {
       if (sa === null && ra === null && s.almocoPadrao > 0) {
@@ -503,19 +538,23 @@
         ra = sa + s.almocoPadrao;
         previsto.retornoAlmoco = true;
       }
-      const manha = sa !== null ? sa - e : 0;
+      const manha = sa !== null ? sa - e - auto : 0;
       sd = Math.max((ra !== null ? ra : e) + (s.jornadaDiaria - manha), ra !== null ? ra : e);
       previsto.saida = true;
     }
-    const almoco = sa !== null && ra !== null ? ra - sa : 0;
+    const almoco = (sa !== null && ra !== null ? ra - sa : 0) + auto;
 
     let ateAgora = null;
     if (typeof nowMinutes === 'number') {
       const ate = (inicio) => Math.max(nowMinutes - inicio, 0);
       if (reg.sd !== null) ateAgora = reg.sd - e - almoco;
-      else if (reg.ra !== null && reg.sa !== null) ateAgora = (reg.sa - e) + ate(reg.ra);
+      else if (reg.ra !== null && reg.sa !== null) ateAgora = (reg.sa - e) + ate(reg.ra) - auto;
       else if (reg.sa !== null) ateAgora = reg.sa - e;
-      else ateAgora = ate(e);
+      else {
+        // Almoço automático: a parte do intervalo previsto que já passou não conta como trabalho.
+        const intervalo = s.almocoAutomatico && previsto.saidaAlmoco ? Math.min(ate(sa), s.almocoPadrao) : 0;
+        ateAgora = ate(e) - intervalo;
+      }
     }
     return { entrada: e, saidaAlmoco: sa, retornoAlmoco: ra, saida: sd, almoco, total: sd - e - almoco, previsto, ateAgora };
   }
@@ -551,6 +590,8 @@
     pascoa,
     feriados,
     evaluateDay,
+    jornadaPrevista,
+    horasExtras,
     exitTimeFor,
     summarizeMonth,
     summarizeYear,

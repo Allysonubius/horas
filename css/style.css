@@ -18,6 +18,8 @@
   --holiday: #fbe0ee;
   --holiday-bar: #cf2670;
   --today: #e3eefc;
+  --extra: #d5f2df;
+  --extra-bar: #16a34a;
   --series-1: #257de0;
   --series-2: #f47230;
   --shadow: 0 1px 2px rgba(20, 30, 50, 0.05);
@@ -45,6 +47,8 @@
     --holiday: #421f36;
     --holiday-bar: #f472b6;
     --today: #1c2f4d;
+    --extra: #143a25;
+    --extra-bar: #22c55e;
     --series-1: #338ced;
     --series-2: #e76624;
     --shadow: none;
@@ -189,6 +193,7 @@ tfoot td { font-weight: 600; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; }
 .sw-weekend { background: var(--weekend); border: 1px solid var(--weekend-bar); }
 .sw-holiday { background: var(--holiday); border: 1px solid var(--holiday-bar); }
+.sw-extra-dia { background: var(--extra); border: 1px solid var(--extra-bar); }
 .sw-today { background: var(--today); border: 1px solid var(--accent); }
 
 /* Dias do mês: os campos só ganham moldura ao passar o mouse ou digitar */
@@ -214,7 +219,12 @@ tr.holiday { background: var(--holiday); }
 tr.holiday td:first-child { box-shadow: inset 4px 0 0 var(--holiday-bar); }
 tr.is-today { background: var(--today); }
 tr.is-today td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
-tr.weekend td.dia span, tr.is-today td.dia span:not(.tag) { color: var(--text); }
+/* Dia com hora extra: o verde prevalece no fundo; a barra ainda indica fim de semana, feriado ou hoje */
+tr.com-extra { background: var(--extra); }
+tr.com-extra:not(.weekend):not(.holiday):not(.is-today) td:first-child { box-shadow: inset 4px 0 0 var(--extra-bar); }
+tr.com-extra td.extra b { padding: 2px 8px; margin-right: -8px; border-radius: 999px; background: #15803d; color: #fff; font-weight: 600; }
+.auto { display: block; font-size: 0.76rem; color: var(--muted); }
+tr.com-extra td.dia span:not(.tag), tr.weekend td.dia span, tr.is-today td.dia span:not(.tag) { color: var(--text); }
 tr.off input[type="time"] { visibility: hidden; }
 tr.multi input[type="time"] { cursor: pointer; }
 tr.multi td.meio input { visibility: hidden; }

@@ -230,14 +230,14 @@ test('horas extras no mês: saldo, folga, fim de semana e projeção', () => {
     '2026-11-02': comExtras(DIA_8H, ['18:00', '19:00']), // +1h
     '2026-11-03': comExtras({ tipo: 'folga' }, ['09:00', '11:00']), // folga: +2h
     '2026-11-07': comExtras({}, ['09:00', '12:00']), // sábado: +3h
-    '2026-11-09': comExtras({ entrada: '08:00', saidaAlmoco: '12:00' }, ['06:00', '07:00']), // em andamento: +1h
+    '2026-11-09': comExtras({ entrada: '08:00', saidaAlmoco: '12:00' }, ['06:00', '07:00']), // em andamento: 5h, ainda abaixo da jornada
   }, S, '2026-11-09');
-  assert.equal(sum.extraTotal, 7 * 60);
-  assert.equal(sum.balance, 7 * 60);
+  assert.equal(sum.extraTotal, 6 * 60);
+  assert.equal(sum.balance, 6 * 60);
   assert.equal(sum.worked, 480 + 240 + 7 * 60);
-  // 16 dias úteis de 09 a 30; as 4h já trabalhadas hoje não contam em dobro, as extras somam
+  // 16 dias úteis de 09 a 30; as 5h já trabalhadas hoje não contam em dobro
   assert.equal(sum.remainingWorkdays, 16);
-  assert.equal(sum.projected, 480 + 7 * 60 + 16 * 480);
+  assert.equal(sum.projected, 480 + 6 * 60 + 16 * 480);
 });
 
 const varios = (...l) => ({ periodos: l.map(([inicio, fim]) => ({ inicio, fim })) });
@@ -293,7 +293,7 @@ test('comparativo do ano: totais, média, melhor mês e diferença entre meses',
   assert.deepEqual([mes(5).situacao, mes(5).diff], ['andamento', null]); // mês incompleto não é comparado
   assert.deepEqual([mes(6).registros, mes(6).situacao], [false, 'futuro']);
   assert.deepEqual([ano.ativos, ano.fechados, ano.metasAtingidas], [4, 3, 1]);
-  assert.deepEqual([ano.worked, ano.extra, ano.balance], [540 + 600 + 960, 120, 180]);
+  assert.deepEqual([ano.worked, ano.extra, ano.balance], [540 + 600 + 960, 180, 180]);
   assert.equal(ano.average, (540 + 600 + 480) / 3);
   assert.equal(ano.best.month, 2);
 });
@@ -303,4 +303,41 @@ test('comparativo do ano: sem registros e só com o mês atual', () => {
   const vazio = H.summarizeYear(2026, {}, conf, '2026-05-15');
   assert.deepEqual([vazio.ativos, vazio.average, vazio.best, vazio.worked], [0, 0, null, 0]);
   assert.equal(H.summarizeYear(2026, { '2026-05-04': DIA_8H }, conf, '2026-05-15').average, 480);
+});
+
+const AUTO = { ...S, almocoAutomatico: true };
+
+test('hora extra automática: tudo o que passa da jornada, sem marcar', () => {
+  const sum = H.summarizeMonth(2026, 11, {
+    '2026-11-03': full('09:00', '12:00', '13:00', '18:00'), // 8h
+    '2026-11-04': full('09:00', '12:00', '13:00', '19:30'), // 9h30
+    '2026-11-05': full('09:00', '12:00', '13:00', '17:00'), // 7h
+    '2026-11-06': varios(['09:00', '12:00'], ['13:00', '18:00'], ['19:00', '21:00']), // 10h
+    '2026-11-07': { entrada: '09:00', saida: '12:00' }, // sábado: tudo é extra
+    '2026-11-09': { extras: [{ inicio: '22:00', fim: '07:00' }] }, // noturno: 9h, 1h extra
+  }, S, '2026-11-30');
+  const extra = (d) => sum.perDay[d - 1].extra;
+  assert.deepEqual([3, 4, 5, 6, 7, 9].map(extra), [0, 90, 0, 120, 180, 60]);
+  assert.deepEqual([sum.extraTotal, sum.balance, sum.daysDone], [450, 450 - 60, 6]);
+});
+
+test('almoço automático: desconta só quando não foi registrado', () => {
+  const ver = (rec, s = AUTO) => { const ev = H.evaluateDay(rec, s); return [ev.minutes, ev.lunch, !!ev.lunchAuto]; };
+  assert.deepEqual(ver({ entrada: '09:00', saida: '18:00' }), [480, 60, true]);
+  assert.deepEqual(ver({ entrada: '09:00', saida: '18:00' }, S), [540, 0, false]);
+  assert.deepEqual(ver({ entrada: '09:00', saida: '15:00' }), [360, 0, false]); // até 6h não desconta
+  assert.deepEqual(ver(full('09:00', '12:00', '13:00', '18:00')), [480, 60, false]);
+  assert.deepEqual(ver(full('09:00', '13:00', '13:00', '18:00')), [540, 0, false]); // trabalhou sem almoço
+  assert.deepEqual(ver(full('09:00', '18:00', '19:00', '21:00')), [600, 120, true]); // saiu às 18:00 e voltou
+  assert.deepEqual(ver(varios(['09:00', '18:00'], ['19:00', '20:00'], ['20:30', '21:00'])), [570, 150, true]);
+  assert.deepEqual(ver({ entrada: '09:00', saidaAlmoco: '18:00' }), [540, 0, false]); // em aberto: ainda não se sabe
+});
+
+test('almoço automático: previsão e trabalhado até agora', () => {
+  const f = (rec, now) => H.dayForecast(rec, AUTO, now * 60);
+  assert.deepEqual([12, 13.5, 17].map((h) => f({ entrada: '09:00' }, h).ateAgora), [180, 240, 420]);
+  assert.equal(f({ entrada: '09:00' }, 12).saida, 18 * 60);
+  const g = f({ entrada: '09:00', saidaAlmoco: '18:00', retornoAlmoco: '19:00' }, 20);
+  assert.deepEqual([g.saida, g.total, g.ateAgora], [19 * 60, 480, 540]);
+  assert.equal(H.exitTimeFor({ entrada: '09:00', saidaAlmoco: '18:00', retornoAlmoco: '19:00' }, 540, AUTO), 20 * 60);
 });

@@ -9,10 +9,12 @@
  *   empresas: [{
  *     id, nome,
  *     metaMensal, jornadaDiaria, almocoPadrao,   // minutos
+ *     entradaPadrao,                             // horário, em minutos desde 00:00
+ *     almocoAutomatico,                          // desconta o almoço quando ele não foi registrado
  *     feriadosNacionais, pontosFacultativos,     // feriados automáticos (booleanos)
  *     metas: { 'AAAA-MM': minutos },             // meta específica de um mês (ex.: mês de entrada ou saída)
  *     dias: { 'AAAA-MM-DD': { entrada, saidaAlmoco, retornoAlmoco, saida, tipo, obs,
- *                             extras: [{ inicio, fim }] } }   // horas extras do dia
+ *                             extras: [{ inicio, fim }] } }   // fora da jornada: folga ou após a meia-noite
  *   Dia com mais de duas entradas e saídas troca os quatro horários por
  *   { periodos: [{ inicio, fim }], emPausa }.
  *   }]
@@ -28,7 +30,8 @@
 
   const SCHEMA = 2;
   const FIELDS = ['entrada', 'saidaAlmoco', 'retornoAlmoco', 'saida'];
-  const SETTINGS_KEYS = ['metaMensal', 'jornadaDiaria', 'almocoPadrao'];
+  const SETTINGS_KEYS = ['metaMensal', 'jornadaDiaria', 'almocoPadrao', 'entradaPadrao'];
+  const ACEITA_ZERO = ['almocoPadrao', 'entradaPadrao'];
   const MAX_NOME = 60;
   const MAX_OBS = 200;
   const MAX_PERIODOS = 20; // lançamentos de cada tipo (normal e extra) por dia
@@ -93,6 +96,23 @@
     return novo;
   }
 
+  /**
+   * Lançamentos editáveis de um dia, em uma lista só. Em folga e abono, só contam os de `extras`;
+   * os horários da jornada que já existirem ficam guardados, sem somar.
+   */
+  function listarLancamentos(rec) {
+    const { normais, extras } = lancamentosDe(rec);
+    const lista = rec && rec.tipo ? extras : [...normais, ...extras];
+    return lista.sort((a, b) => (a.inicio || a.fim).localeCompare(b.inicio || b.fim));
+  }
+
+  /** Inverso de listarLancamentos: separa a lista no formato gravado, conforme o tipo do dia. */
+  function separarLancamentos(rec, lista) {
+    if (rec && rec.tipo) return { normais: lancamentosDe(rec).normais, extras: lista };
+    const viraODia = (p) => !!p.inicio && !!p.fim && p.fim < p.inicio;
+    return { normais: lista.filter((p) => !viraODia(p)), extras: lista.filter(viraODia) };
+  }
+
   function limparDias(src) {
     const dias = {};
     for (const [iso, rec] of Object.entries(src && typeof src === 'object' ? src : {})) {
@@ -130,12 +150,13 @@
       nome: limparNome(d.nome) || 'Empresa',
       feriadosNacionais: d.feriadosNacionais !== false,
       pontosFacultativos: d.pontosFacultativos === true,
+      almocoAutomatico: d.almocoAutomatico !== false,
       metas: limparMetas(d.metas),
       dias: limparDias(d.dias),
     };
     for (const key of SETTINGS_KEYS) {
       const v = d[key];
-      const valido = Number.isFinite(v) && v >= 0 && (key === 'almocoPadrao' || v > 0);
+      const valido = Number.isFinite(v) && v >= 0 && (ACEITA_ZERO.includes(key) || v > 0) && (key !== 'entradaPadrao' || v < 24 * 60);
       empresa[key] = valido ? Math.round(v) : H.DEFAULT_SETTINGS[key];
     }
     return empresa;
@@ -186,9 +207,11 @@
       metaMensal: especifica !== undefined ? especifica : empresa.metaMensal,
       jornadaDiaria: empresa.jornadaDiaria,
       almocoPadrao: empresa.almocoPadrao,
+      entradaPadrao: empresa.entradaPadrao,
+      almocoAutomatico: empresa.almocoAutomatico,
       feriados: empresa.feriadosNacionais ? H.feriados(year, empresa.pontosFacultativos) : {},
     };
   }
 
-  return { SCHEMA, FIELDS, MAX_NOME, MAX_OBS, MAX_PERIODOS, lancamentosDe, aplicarLancamentos, novaEmpresa, normalizar, empresaAtiva, chaveMes, configDoMes };
+  return { SCHEMA, FIELDS, MAX_NOME, MAX_OBS, MAX_PERIODOS, lancamentosDe, listarLancamentos, separarLancamentos, aplicarLancamentos, novaEmpresa, normalizar, empresaAtiva, chaveMes, configDoMes };
 });

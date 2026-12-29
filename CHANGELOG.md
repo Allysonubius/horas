@@ -3,6 +3,21 @@
 Todas as mudanças relevantes deste projeto são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.8.0] - 2026-12-29
+
+### Adicionado
+
+- Dias com hora extra aparecem em verde na tabela, com o tempo extra em destaque e a quantidade de dias na legenda.
+- Horário padrão por empresa: entrada às 09:00, jornada de 08:00 e almoço de 01:00, ou seja, 09:00 às 18:00. Pode ser alterado na tela Empresas.
+- Botão "Usar 09:00 às 18:00" na janela de lançamentos, para preencher o dia padrão.
+- Desconto automático do almoço quando ele não é registrado em um dia com mais de 6 horas seguidas. Pode ser desligado na tela Empresas.
+
+### Alterado
+
+- Hora extra passa a ser automática: tudo o que ultrapassa a jornada do dia. Não é mais preciso marcar o lançamento como "Hora extra". Em fins de semana, feriados e folgas, todo o tempo trabalhado conta como extra.
+- A janela de lançamentos tem uma lista única de entradas e saídas, e aceita período que termina no dia seguinte.
+- Os totais de dias já registrados são recalculados com as novas regras; os horários gravados não mudam.
+
 ## [2.7.0] - 2026-12-29
 
 ### Adicionado
